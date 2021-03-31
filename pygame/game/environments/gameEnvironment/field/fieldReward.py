@@ -1,0 +1,12 @@
+from enum import Enum
+import numpy as np
+
+class FieldReward(Enum):
+    DIAMANT = 1
+    FIRE = -1
+    NONE = 0
+    WIN = 10
+
+    @classmethod
+    def takeRandomField(cls):
+        return np.random.choice([FieldReward.DIAMANT,FieldReward.FIRE,FieldReward.NONE], p=[0.1,0.1,0.8])

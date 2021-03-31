@@ -110,8 +110,7 @@ class GameMap:
 class Agent:
     def __init__(self):
         self.position = (0,0)
-        
-        
+            
     def moveAgent(self, move : Move):
         self.position = (self.position[0] + move.value[0],self.position[1] + move.value[1])
 
@@ -210,32 +209,40 @@ def startProgram():
     
     pygame.init()
     
+
     game = Game()
     
     pygame.display.set_caption("first environment")
+    manual = true
+    if manual:
+        running = True
+        while running:
+            screen.fill((0,0,0))
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    running = False
+                if event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_DOWN:
+                        game.moveAgent(Move.DOWN)
+                    if event.key == pygame.K_UP:
+                        game.moveAgent(Move.UP)
+                    if event.key == pygame.K_LEFT:
+                        game.moveAgent(Move.LEFT)
+                    if event.key == pygame.K_RIGHT:
+                        game.moveAgent(Move.RIGHT)
 
-    running = True
-    while running:
-        screen.fill((0,0,0))
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                running = False
-            if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_DOWN:
-                    game.moveAgent(Move.DOWN)
-                if event.key == pygame.K_UP:
-                    game.moveAgent(Move.UP)
-                if event.key == pygame.K_LEFT:
-                    game.moveAgent(Move.LEFT)
-                if event.key == pygame.K_RIGHT:
-                    game.moveAgent(Move.RIGHT)
+            game.isEnd()
+            game.printGame(screen)
+            pygame.display.update()
+    else:
+        running = True
+        while running:
+            screen.fill((0,0,0))
+            move 
 
-        game.isEnd()
-            
-
-        game.printGame(screen)
-        pygame.display.update()
-
+            game.isEnd()
+            game.printGame(screen)
+            pygame.display.update() 
 
 def get_arguments():
     parser = optparse.OptionParser()
