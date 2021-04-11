@@ -3,7 +3,7 @@ import os
 from abc import ABC, abstractmethod
 from .move import Move
 import numpy as np
-
+import math
 icons_path = r"C:/Users/amilicev/Desktop/Bachelor/git/BT_Milicevic/pygame/game/environments/icons"
 playerimg = pygame.image.load(os.path.join(icons_path,"robotics.png"))
 import logging
@@ -60,7 +60,7 @@ class QAgent(Agent,ABC):
                 q_dict[Move.LEFT] = 0# np.random.uniform(0, 1)
                 q_dict[Move.RIGHT] = 0# np.random.uniform(0, 1)
                 self.q_values[(x,y)] = q_dict
-        self.printQValues()
+        #self.printQValues()
 
 
     def chooseRandomMove(self, action, probabilities = [0.8, 0.1, 0.1]):
@@ -80,9 +80,9 @@ class QAgent(Agent,ABC):
     
     def printAgent(self,screen):
         screen.blit(playerimg,(10 + self.position[0]*32,5 + self.position[1]*32))
-        title_font = pygame.font.Font("freesansbold.ttf",48)
-        title = title_font.render(str(round(self.current_exp_value,3)),True,(50,50,50))
-        screen.blit(title,(880,40))
+        title_font = pygame.font.Font("freesansbold.ttf",32)
+        title = title_font.render("Eps:" + str(round(self.current_exp_value,3)),True,(50,50,50))
+        screen.blit(title,(750,40))
 
     def printQValues(self):
         for x in range(self.game_field_size[0]):
@@ -94,9 +94,16 @@ class QAgent(Agent,ABC):
     def getMove(self,round):
         max_q_value = float("-inf")
         max_q_move = Move.DOWN
-        self.current_exp_value=((1-self.exploratory_rate) + (self.exploratory_rate/round))
-        if np.random.uniform(0, 1) <= ((1-self.exploratory_rate) + (self.exploratory_rate/round)):
-            max_q_move = np.random.choice([Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN])
+        EPS_END = 0.00001
+        EPS_START = 0.9
+        EPS_DECAY = 200
+        eps_threshold = EPS_END + (EPS_START - EPS_END) * math.exp(-1. * round / EPS_DECAY)
+        self.current_exp_value = eps_threshold
+        # self.current_exp_value=((1-self.exploratory_rate) + (self.exploratory_rate/round))
+        # if np.random.uniform(0, 1) <= ((1-self.exploratory_rate) + (self.exploratory_rate/round)):
+        #     max_q_move = np.random.choice([Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN])
+        if np.random.uniform(0, 1) <= eps_threshold:
+             max_q_move = np.random.choice([Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN])
         else:
             q_dict = self.q_values[self.position]
             for move,q_value in q_dict.items():
@@ -107,24 +114,26 @@ class QAgent(Agent,ABC):
             max_q_move = self.chooseRandomMove(max_q_move)
 
         self.stateHistory.append((self.position, max_q_move))
-        #print(move)
         return max_q_move
 
     def learn(self,game_map,reward):
-        print("LEARNING")
-        print(len(self.q_values))
+        #print("LEARNING")
+        #print(len(self.q_values))
         #because of end state
         for index,value in enumerate(reversed(self.stateHistory)):
-            #if index == 0: 
-            #    continue
             position,move,action_reward = value
             current_value = self.q_values[position][move]
-            #reward = current_value + self.learning_rate * (game_map.take_reward((position[0]+move.value[0],position[1]+move.value[1])) + self.gamma * reward - current_value)
-            reward = current_value + self.learning_rate * (action_reward + self.gamma * reward - current_value)
+            #reward = current_value + self.learning_rate * (action_reward + self.gamma * reward - current_value)
+            reward = current_value + self.learning_rate * (self.gamma * reward - current_value)
+            #reward = current_value + self.learning_rate * (-0.001 + self.gamma * reward - current_value)
             self.q_values[position][move] = reward
             #print(self.q_values[position][move])
-        self.stateHistory = []
-        self.printQValues()
+        #self.printQValues()
+
+    def reset_agent(self):
+        self.position = (0,0)
+        self.move_number = 0
+        self.stateHistory.clear()
 
 def getAgent(agent_name):
     #return ManualAgent()
