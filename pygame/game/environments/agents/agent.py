@@ -28,16 +28,30 @@ class Agent(ABC):
 class ManualAgent(Agent,ABC):
     def __init__(self):
         self.position = (0,0)
+        self.move_number = 0
     
-    def getMove(self):
-        raise NotImplemented 
+    def getMove(self, move, game_map):
+        field_sort_probabilities = game_map.field_dict[self.position].field_sort.value
+        print(field_sort_probabilities)
+        new_move = self.chooseRandomMove(move,[field_sort_probabilities[0],field_sort_probabilities[1],field_sort_probabilities[2]])
+        return new_move
 
     def moveAgent(self, move : Move):
+        self.move_number +=1 
         self.position = (self.position[0] + move.value[0],self.position[1] + move.value[1])
     
     def printAgent(self,screen):
         screen.blit(playerimg,(10 + self.position[0]*32,5 + self.position[1]*32))
 
+    def chooseRandomMove(self, action, probabilities = [0.8, 0.1, 0.1]):
+        if action == Move.UP:
+            return np.random.choice([Move.UP, Move.LEFT, Move.RIGHT], p=probabilities)
+        if action == Move.DOWN:
+            return np.random.choice([Move.DOWN, Move.LEFT, Move.RIGHT], p=probabilities)
+        if action == Move.LEFT:
+            return np.random.choice([Move.LEFT, Move.UP, Move.DOWN], p=probabilities)
+        if action == Move.RIGHT:
+            return np.random.choice([Move.RIGHT,Move.UP, Move.DOWN], p=probabilities)
     
 
 class QAgent(Agent,ABC):
@@ -60,7 +74,6 @@ class QAgent(Agent,ABC):
                 q_dict[Move.LEFT] = 0# np.random.uniform(0, 1)
                 q_dict[Move.RIGHT] = 0# np.random.uniform(0, 1)
                 self.q_values[(x,y)] = q_dict
-        #self.printQValues()
 
 
     def chooseRandomMove(self, action, probabilities = [0.8, 0.1, 0.1]):
@@ -91,7 +104,7 @@ class QAgent(Agent,ABC):
                 print(self.q_values[(x,y)])
             print("!!!!!!!!!!!!!!!!!!!!!!!!!")
 
-    def getMove(self,round):
+    def getMove(self,round,game_map):
         max_q_value = float("-inf")
         max_q_move = Move.DOWN
         EPS_END = 0.00001
@@ -111,7 +124,8 @@ class QAgent(Agent,ABC):
                     max_q_move = move
                     max_q_value = q_dict[move]
             
-            max_q_move = self.chooseRandomMove(max_q_move)
+            field_sort_probabilities = game_map.field_dict[self.position].field_sort.value
+            max_q_move = self.chooseRandomMove(max_q_move,[field_sort_probabilities[0],field_sort_probabilities[1],field_sort_probabilities[2]])
 
         self.stateHistory.append((self.position, max_q_move))
         return max_q_move
@@ -135,6 +149,8 @@ class QAgent(Agent,ABC):
         self.move_number = 0
         self.stateHistory.clear()
 
-def getAgent(agent_name):
-    #return ManualAgent()
-    return QAgent((23,23))
+def getAgent(manual):
+    if manual:
+        return ManualAgent()
+    else:  
+        return QAgent((23,23))

@@ -2,12 +2,13 @@ from enum import Enum
 import numpy as np
 
 class FieldSort(Enum):
-    GRASS = 0
-    #CUSTOM = 0
+    BAHN = (1,0,0)
+    GRASS = (0.8,0.1,0.1)
+    SUMPF = (0.6,0.2,0.2)
+    ICE = (0.4,0.3,0.3)
     WALL = 1
     END = 100
-    ICE = 0
 
     @classmethod
     def takeRandomField(cls):
-        return np.random.choice([FieldSort.GRASS, FieldSort.ICE], p=[0.9, 0.1])
+        return np.random.choice([FieldSort.GRASS, FieldSort.BAHN,FieldSort.ICE,FieldSort.SUMPF], p = [0.4,0.3,0.1,0.2])

@@ -8,7 +8,7 @@ from environments.agents.move import Move
 
 class GameMap:
 
-    def __init__(self):
+    def __init__(self, map_field_sort):
         np.random.seed(3)
         self.field_dict = {}
         self.x_num_field = 23 
@@ -21,15 +21,12 @@ class GameMap:
                     self.field_dict[(x,y)].field_reward = FieldReward.WIN
                 else:        
                     self.field_dict[(x,y)] = Field(x,y)
-        self.load_map("GRASS")
+        self.load_map(map_field_sort)
 
 
     def load_map(self, map_field_sort):
         dict_field_rewards = self.load_dict(r"C:\Users\amilicev\Desktop\Bachelor\git\BT_Milicevic\pygame\game\dict_field_rewards.json")
         dict_field_sort = self.load_dict(r"C:\Users\amilicev\Desktop\Bachelor\git\BT_Milicevic\pygame\game\dict_field_sort.json")
-        #print(type(dict_field_rewards))
-        #print(type(dict_field_rewards))
-        #print(dict_field_sort)
         for sort, array_of_position in dict_field_sort.items():
             for position in array_of_position:
                 tuple_position = (position[0],position[1])
@@ -39,7 +36,7 @@ class GameMap:
                     if map_field_sort == "RANDOM":
                         self.field_dict[tuple_position].field_sort = FieldSort.takeRandomField()
                     else:
-                        self.field_dict[tuple_position].field_sort = FieldSort["GRASS"]
+                        self.field_dict[tuple_position].field_sort = FieldSort[map_field_sort]
 
         for reward, array_of_position in dict_field_rewards.items():
             for position in array_of_position:

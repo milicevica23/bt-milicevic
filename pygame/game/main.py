@@ -7,17 +7,11 @@ from environments.agents.move import Move
 screen = pygame.display.set_mode((1200,760))
 clock = pygame.time.Clock()
 
-def startProgram(manual):
-    pygame.init()
-    pygame.display.set_caption("first environment")
-    if manual:
-        startManualGame()
-    else:
-        startGame()
 
 
-def startManualGame():
-    game = Game(True)   
+
+def startManualGame(map_field_sort):
+    game = Game(True,map_field_sort)   
     running = True
     while running:
         screen.fill((0,0,0))
@@ -26,13 +20,17 @@ def startManualGame():
                 running = False
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_DOWN:
-                    game.moveAgent(Move.DOWN)
+                    move = game.agent.getMove(Move.DOWN,game.gameMap)
+                    game.moveAgent(move)
                 if event.key == pygame.K_UP:
-                    game.moveAgent(Move.UP)
+                    move = game.agent.getMove(Move.UP,game.gameMap)
+                    game.moveAgent(move)
                 if event.key == pygame.K_LEFT:
-                    game.moveAgent(Move.LEFT)
+                    move = game.agent.getMove(Move.LEFT,game.gameMap)
+                    game.moveAgent(move)
                 if event.key == pygame.K_RIGHT:
-                    game.moveAgent(Move.RIGHT)
+                    move = game.agent.getMove(Move.RIGHT,game.gameMap)
+                    game.moveAgent(move)
 
         if(game.isEnd()):
             game.save_score()
@@ -40,10 +38,10 @@ def startManualGame():
         game.printGame(screen)
         pygame.display.update()
 
-def startGame():
+def startGame(map_field_sort):
 
 
-    game = Game(False)  
+    game = Game(False, map_field_sort)  
     end_round = 10000
     round = 1
     
@@ -71,7 +69,7 @@ def startGame():
                     game.score_history.plot_score()
 
         if round != end_round:
-            move = game.agent.getMove(round) 
+            move = game.agent.getMove(round, game.gameMap) 
             game.moveAgent(move)
             if(game.isEnd()):
                 game.save_score()
@@ -108,6 +106,15 @@ def print_settings(screen, round, FPS):
         FPS_title = FPS_font.render("FPS:" + str(FPS),True,(50,50,50))
     screen.blit(FPS_title,(750,80))
 
+
+
+def startProgram(manual,map_field_sort):
+    pygame.init()
+    if manual:
+        startManualGame(map_field_sort)
+    else:
+        startGame(map_field_sort)
+
 def get_arguments():
     parser = optparse.OptionParser()
     parser.add_option("-m","--manual", action="store_true", dest="manual", help="if selected, game will be started in manual control")
@@ -115,21 +122,10 @@ def get_arguments():
     opts, args = parser.parse_args()
     return opts
 
-from environments.gameEnvironment.gameMap import GameMap
-from environments.gameEnvironment.field.fieldReward import FieldReward
+
 if __name__ == '__main__':
     opts = get_arguments()
-    startProgram(opts.manual)
-    # gamemap = GameMap()
-    # running = True
-    # while running:
-        
-    #     #if round  6:
-    #         #time.sleep(0.3)
-    #     screen.fill((0,0,0))
-    #     for event in pygame.event.get():
-    #         if event.type == pygame.QUIT:
-    #             running = False
-    #     gamemap.printGameMap(screen)
-    #     pygame.display.update()
+    map_field_sort = "BAHN"
+    manual = False
+    startProgram(manual,map_field_sort)
     print(opts)

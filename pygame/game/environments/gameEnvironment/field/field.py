@@ -12,6 +12,9 @@ iceimg = pygame.image.load(os.path.join(icons_path,"ice.png"))
 diamantimg = pygame.image.load(os.path.join(icons_path,"diamant.png"))
 fireimg = pygame.image.load(os.path.join(icons_path,"fire.png"))
 endcastleimg = pygame.image.load(os.path.join(icons_path,"castle.png"))
+iceroadimg = pygame.image.load(os.path.join(icons_path,"iceroad1.png"))
+sumpfimg = pygame.image.load(os.path.join(icons_path,"swamp.png"))
+bahnimg = pygame.image.load(os.path.join(icons_path,"road2.png"))
 
 lefticon = pygame.image.load(os.path.join(icons_path,"left5.png"))
 righticon = pygame.image.load(os.path.join(icons_path,"right5.png"))
@@ -30,7 +33,10 @@ class Field():
         field_sort_images = {
             FieldSort.GRASS : grassimg,
             FieldSort.WALL: wallimg,
-            FieldSort.END: endcastleimg
+            FieldSort.END: endcastleimg,
+            FieldSort.ICE: iceroadimg,
+            FieldSort.SUMPF: sumpfimg,
+            FieldSort.BAHN: bahnimg
         }
         screen.blit(field_sort_images[self.field_sort],(10 + self.field_position[0]*32,10 + self.field_position[1]*32))
         
@@ -45,7 +51,7 @@ class Field():
         if self.field_sort == FieldSort.WALL or self.field_sort == FieldSort.END:
             field_sort_images = {
                 FieldSort.WALL: wallimg,
-                FieldSort.END: endcastleimg
+                FieldSort.END: endcastleimg,
             }
             screen.blit(field_sort_images[self.field_sort],(10 + self.field_position[0]*32,10 + self.field_position[1]*32))
         else:

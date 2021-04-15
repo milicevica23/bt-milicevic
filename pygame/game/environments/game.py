@@ -8,11 +8,11 @@ import pygame
 
 
 class Game:
-    def __init__(self,manual):
+    def __init__(self,manual,map_field_sort):
         self.manual = manual
-        self.show_policy = True
-        self.gameMap = GameMap()
-        self.agent = getAgent("manual")
+        self.show_policy = False
+        self.gameMap = GameMap(map_field_sort)
+        self.agent = getAgent(manual)
         self.score = Score()
         self.score_history = ScoreHistory()
 
