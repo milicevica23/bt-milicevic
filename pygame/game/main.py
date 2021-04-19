@@ -10,8 +10,8 @@ clock = pygame.time.Clock()
 
 
 
-def startManualGame(map_field_sort):
-    game = Game(True,map_field_sort)   
+def startManualGame(map_field_sort,map_size):
+    game = Game(True,map_field_sort,map_size)   
     running = True
     while running:
         screen.fill((0,0,0))
@@ -31,6 +31,7 @@ def startManualGame(map_field_sort):
                 if event.key == pygame.K_RIGHT:
                     move = game.agent.getMove(Move.RIGHT,game.gameMap)
                     game.moveAgent(move)
+                
 
         if(game.isEnd()):
             game.save_score()
@@ -38,15 +39,15 @@ def startManualGame(map_field_sort):
         game.printGame(screen)
         pygame.display.update()
 
-def startGame(map_field_sort):
+def startGame(map_field_sort,map_size):
 
 
-    game = Game(False, map_field_sort)  
-    end_round = 10000
+    game = Game(False, map_field_sort,map_size)  
+    end_round = 1000000
     round = 1
     
     FPS = 1
-    show_every_step = False
+    show_every_step = True
     running = True
     while running:
         
@@ -67,6 +68,23 @@ def startGame(map_field_sort):
                     show_every_step = not show_every_step
                 if event.key == pygame.K_h:
                     game.score_history.plot_score()
+                if event.key == pygame.K_t:
+                    game.agent.go_random = not game.agent.go_random
+                    print(game.agent.go_random)
+                if event.key == pygame.K_6:
+                    game.agent.manual_exploratory_wert += 0.1
+                if event.key == pygame.K_5:
+                    game.agent.manual_exploratory_wert -= 0.1
+                if event.key == pygame.K_s:
+                    agent_name = input("write agent name? ")
+                    game.agent.save_agent(agent_name)
+                if event.key == pygame.K_s:
+                    game.gameMap.living_penaly += 0.1
+                    print("Living penalty: ", game.gameMap.living_penaly)
+                if event.key == pygame.K_s:
+                    game.gameMap.living_penaly -= 0.1
+                    print("Living penalty: ", game.gameMap.living_penaly)
+                    
 
         if round != end_round:
             move = game.agent.getMove(round, game.gameMap) 
@@ -108,17 +126,17 @@ def print_settings(screen, round, FPS):
 
 
 
-def startProgram(manual,map_field_sort):
+def startProgram(manual,map_field_sort, map_size):
     pygame.init()
     if manual:
-        startManualGame(map_field_sort)
+        startManualGame(map_field_sort,map_size)
     else:
-        startGame(map_field_sort)
+        startGame(map_field_sort,map_size)
 
 def get_arguments():
     parser = optparse.OptionParser()
     parser.add_option("-m","--manual", action="store_true", dest="manual", help="if selected, game will be started in manual control")
-    parser.add_option("-b","--bur", action="store", dest="name", help="write name from burcu")
+    parser.add_option("-s","--field_sort", action="store", dest="map_field_sort", help="RANDOM, BAHN, GRASS, SUMPF, ICE")
     opts, args = parser.parse_args()
     return opts
 
@@ -127,5 +145,6 @@ if __name__ == '__main__':
     opts = get_arguments()
     map_field_sort = "BAHN"
     manual = False
-    startProgram(manual,map_field_sort)
+    map_size = (3,3)
+    startProgram(manual,map_field_sort, map_size)
     print(opts)

@@ -3,22 +3,26 @@ from .gameEnvironment.score import Score
 from .gameEnvironment.scoreHistory import ScoreHistory
 
 from .agents.agent import getAgent
+from .agents.agent import QAgent
 
 import pygame
 
 
 class Game:
-    def __init__(self,manual,map_field_sort):
+    def __init__(self,manual,map_field_sort, map_size):
         self.manual = manual
-        self.show_policy = False
-        self.gameMap = GameMap(map_field_sort)
-        self.agent = getAgent(manual)
+        self.show_policy = True
+        self.gameMap = GameMap(map_field_sort,map_size)
+        self.agent = getAgent(manual, map_size, self.gameMap.get_reward_vector())
         self.score = Score()
         self.score_history = ScoreHistory()
 
     def printGame(self,screen):
         if self.show_policy:
-            self.gameMap.printGameMapWithPolicy(screen, self.agent.q_values)
+            if isinstance(self.agent,QAgent):
+                self.gameMap.printGameMapWithPolicy(screen, self.agent.q_values)
+            else:
+                self.gameMap.printGameMapWithPolicyValue(screen, self.agent.field_dict[self.gameMap.get_reward_vector()])
         else:
             self.gameMap.printGameMap(screen)
         self.agent.printAgent(screen)
@@ -28,10 +32,11 @@ class Game:
 
 
     def moveAgent(self, move):
+        self.living_penaly = -0.1
         if self.gameMap.is_move_allowed(self.agent.position,move):
             self.agent.moveAgent(move)
             reward = self.gameMap.take_reward(self.agent.position)
-            self.score.add_reward(reward)
+            self.score.add_reward(reward+self.living_penaly)
             if not self.manual:
                 history = self.agent.stateHistory[-1]
                 history_with_reward = (history[0],history[1], reward)
@@ -42,10 +47,13 @@ class Game:
                 history = self.agent.stateHistory[-1]
                 history_with_reward = (history[0],history[1], reward)
                 self.agent.stateHistory[-1] = history_with_reward 
-                self.score.add_reward(reward)
+                self.score.add_reward(reward+self.living_penaly)
             
     def isEnd(self):
-        if self.agent.position == self.gameMap.get_end_position() or self.agent.move_number > 5000:
+        if self.agent.position == self.gameMap.get_end_position() or self.agent.move_number > 300:
+            # if self.agent.move_number > 300:
+            #     self.score.add_reward(-10)
+
             return True
         else:
             return False 

@@ -8,28 +8,40 @@ from environments.agents.move import Move
 
 class GameMap:
 
-    def __init__(self, map_field_sort):
+    def __init__(self, map_field_sort,map_size):
         np.random.seed(3)
         self.field_dict = {}
-        self.x_num_field = 23 
-        self.y_num_field = 23
+        self.x_num_field = map_size[0] 
+        self.y_num_field = map_size[0]
         for x in range(self.x_num_field):
             for y in range(self.y_num_field):
-                if y == self.y_num_field-1 and x == x==self.x_num_field-1:
+                if y == self.y_num_field-1 and x == self.x_num_field-1:
                     self.field_dict[(x,y)] = Field(x,y)
+                    self.field_dict[(x,y)].is_reward = True
                     self.field_dict[(x,y)].field_sort = FieldSort.END
                     self.field_dict[(x,y)].field_reward = FieldReward.WIN
                 else:        
                     self.field_dict[(x,y)] = Field(x,y)
         self.load_map(map_field_sort)
 
+        self.reward_state = []
+        for x in range(self.x_num_field):
+            for y in range(self.y_num_field):
+                if self.field_dict[(x,y)].field_reward != FieldReward.NONE:
+                    self.reward_state.append((x,y,1)) 
+
+    def get_reward_vector(self):
+        return tuple([reward_tuple[2] for reward_tuple in self.reward_state])
+
 
     def load_map(self, map_field_sort):
-        dict_field_rewards = self.load_dict(r"C:\Users\amilicev\Desktop\Bachelor\git\BT_Milicevic\pygame\game\dict_field_rewards.json")
-        dict_field_sort = self.load_dict(r"C:\Users\amilicev\Desktop\Bachelor\git\BT_Milicevic\pygame\game\dict_field_sort.json")
+        dict_field_rewards = self.load_dict(r"C:\Users\amilicev\Desktop\Bachelor\git\BT_Milicevic\pygame\game\map_data\reward\dict_field_rewards_3x3.json")
+        dict_field_sort = self.load_dict(r"C:\Users\amilicev\Desktop\Bachelor\git\BT_Milicevic\pygame\game\map_data\sort\dict_field_sort_3x3.json")
         for sort, array_of_position in dict_field_sort.items():
             for position in array_of_position:
                 tuple_position = (position[0],position[1])
+                if tuple_position not in self.field_dict or tuple_position[0] == self.x_num_field-1 and tuple_position[1] == self.y_num_field-1:
+                    continue
                 if sort == "WALL":
                     self.field_dict[tuple_position].field_sort = FieldSort[sort]
                 else:
@@ -41,6 +53,8 @@ class GameMap:
         for reward, array_of_position in dict_field_rewards.items():
             for position in array_of_position:
                 tuple_position = (position[0],position[1])
+                if tuple_position not in self.field_dict or tuple_position[0] == self.x_num_field-1 and tuple_position[1] == self.y_num_field-1:
+                    continue
                 if reward == "NONE":
                     self.field_dict[tuple_position].field_reward = FieldReward[reward]
                 else:
@@ -71,8 +85,23 @@ class GameMap:
                     max_move = move
                     max_value = q_value
 
-
             field.print_field_with_policy(screen,max_move)
+
+    def printGameMapWithPolicyValue(self,screen, values):
+        for field_position, value in values.items():
+            max_value = float("-inf")
+            max_move = Move.DOWN
+            for move in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                if self.is_move_allowed(field_position,move):
+                    new_position = (field_position[0] + move.value[0],field_position[1] + move.value[1])
+                    value = values[new_position]
+                    if value > max_value:
+                        max_move = move
+                        max_value = value
+
+
+            self.field_dict[field_position].print_field_with_policy(screen,max_move)
+
 
     def is_move_allowed(self,position, move):
         new_position = (position[0] + move.value[0],position[1] + move.value[1])
@@ -81,6 +110,10 @@ class GameMap:
         return True
 
     def take_reward(self,position):
+        for index, state in enumerate(self.reward_state):
+            if position[0] == state[0] and position[1] == state[1]:
+                self.reward_state[index]= (state[0],state[1],0)
+
         return self.field_dict[position].take_reward()
 
     def get_end_position(self):
@@ -89,6 +122,12 @@ class GameMap:
     def resetMap(self):
         for position in self.field_dict.keys():
             self.field_dict[position].reset_field()
+        
+        self.reward_state = []
+        for x in range(self.x_num_field):
+            for y in range(self.y_num_field):
+                if self.field_dict[(x,y)].field_reward != FieldReward.NONE:
+                    self.reward_state.append((x,y,1))
 
 
 def generate_map():

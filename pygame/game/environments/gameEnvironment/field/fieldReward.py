@@ -5,7 +5,7 @@ class FieldReward(Enum):
     DIAMANT = 1
     FIRE = -1
     NONE = 0
-    WIN = 10
+    WIN = 2
 
     @classmethod
     def takeRandomField(cls):
