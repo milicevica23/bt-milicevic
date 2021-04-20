@@ -161,7 +161,7 @@ class VAgent(Agent,ABC):
             #     break
             # i+=1
             print(delta)
-            if delta < 1e-9:
+            if delta < 1e-6:
                 break        
      
     def calculate_field_value(self,action,field_position,game_map,game_state):
@@ -176,13 +176,14 @@ class VAgent(Agent,ABC):
         }
         
         value_sum = 0.0
+        value_sum += game_map.take_reward_while_learning(game_state,field_position)
         for direction, probabilities in action_maping[action].items():
             if game_map.is_move_allowed(field_position,direction):
                 new_position = (field_position[0] + direction.value[0],field_position[1] + direction.value[1])
                 if game_map.field_dict[field_position].field_sort == FieldSort.END:
-                    value_sum += probabilities * game_map.take_reward_while_learning(game_state,field_position) + 0
+                    value_sum += probabilities * 0
                 else:
-                    value_sum += probabilities * (game_map.take_reward_while_learning(game_state,field_position) + 0.9 * self.field_dict[game_state][new_position])
+                    value_sum += probabilities * 0.9 * self.field_dict[game_state][new_position]
         
         return value_sum
 

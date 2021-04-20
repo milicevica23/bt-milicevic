@@ -147,6 +147,6 @@ if __name__ == '__main__':
     opts = get_arguments()
     map_field_sort = "BAHN"
     manual = False
-    map_size = (7,7)
+    map_size = (5,5)
     startProgram(manual,map_field_sort, map_size)
     print(opts)
