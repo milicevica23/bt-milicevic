@@ -10,7 +10,8 @@ import logging
 import json 
 from ..gameEnvironment.field.fieldSort import FieldSort 
 from ..gameEnvironment.field.fieldReward import FieldReward
-
+import re
+import json
 
 class Agent(ABC):
     def __init__(self):
@@ -45,7 +46,7 @@ class ManualAgent(Agent,ABC):
         self.position = (self.position[0] + move.value[0],self.position[1] + move.value[1])
     
     def printAgent(self,screen):
-        screen.blit(playerimg,(10 + self.position[0]*32,5 + self.position[1]*32))
+        screen.blit(playerimg,(10 + self.position[1]*32,5 + self.position[0]*32))
 
     def chooseRandomMove(self, action, probabilities = [0.8, 0.1, 0.1]):
         if action == Move.UP:
@@ -138,14 +139,11 @@ class VAgent(Agent,ABC):
         return max_move
 
     def learn_environment(self,game_map):
-        i=0
         while True:
             delta = 0.0
 
             for game_state, position_values in self.field_dict.items():
                 for field_position, value in position_values.items():
-                    #if game_map.field_dict[field_position].field_sort == FieldSort.END or game_map.field_dict[field_position].field_sort == FieldSort.WALL:
-                    #    continue
                     if game_map.field_dict[field_position].field_sort == FieldSort.WALL:
                         continue
                     old_value = self.field_dict[game_state][field_position]
@@ -157,9 +155,7 @@ class VAgent(Agent,ABC):
                                 max_value = value_for_action
                     self.field_dict[game_state][field_position] = max_value
                     delta += np.abs(old_value - max_value)
-            # if i > 4:
-            #     break
-            # i+=1
+            
             print(delta)
             if delta < 1e-6:
                 break        
@@ -193,13 +189,33 @@ class VAgent(Agent,ABC):
         self.move_number = 0
         self.stateHistory.clear()
     
-    def save_agent(self,file_name):
-        path= "pygame/game/agent_data/" + file_name + ".json"
+    def save_agent(self,agent_name):
+        path= "agent_data/" + agent_name + ".json" #-> debuger path
+        #path= "agent_data/" + agent_name + ".json"
         dict_to_save = {}
         for key, value in self.field_dict.items():
             map_dict_to_save = {}
-            for field_point, value1 in value.items():
-                map_dict_to_save[str(field_point)] = value1
+            for field_point, field_value in value.items():
+                map_dict_to_save[str(field_point)] = field_value
             dict_to_save[str(key)] = map_dict_to_save
         with open(path, 'w') as outfile:
             json.dump(json.dumps(dict_to_save), outfile)
+
+    def load_agent(self,agent_name):
+        #path = r"C:\Users\amilicev\Desktop\Bachelor\git\BT_Milicevic\pygame\value-iteration-game\agent_data" + "/"+ agent_name + ".json"
+        path = "agent_data/" + agent_name + ".json"
+        with open(path, 'r') as inputfile:
+            string = inputfile.read()
+        map_dict = {}
+        load_dict = json.loads(json.loads(string))
+        for game_state_string, postion_value in load_dict.items():
+            game_state = from_string_to_tuple(game_state_string)
+            position_dict = {}
+            print(game_state)
+            for field_position_string, field_value in postion_value.items():
+                position_dict[from_string_to_tuple(field_position_string)] = field_value
+            map_dict[game_state] = position_dict
+        self.field_dict =  map_dict
+
+def from_string_to_tuple(tuple_string):
+    return tuple([int(re.findall(r'\d+', element)[0]) for element in tuple_string.split(",")])

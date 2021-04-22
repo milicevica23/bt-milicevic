@@ -39,12 +39,15 @@ def startManualGame(map_field_sort,map_size):
         game.printGame(screen)
         pygame.display.update()
 
-def startGame(map_field_sort,map_size):
+def startGame(map_field_sort,map_size,train_agent):
 
 
     game = Game(False, map_field_sort,map_size)  
-
-    game.agent.learn_environment(game.gameMap)
+    if train_agent == "":
+        game.agent.learn_environment(game.gameMap)
+    else:
+        game.agent.load_agent(train_agent)
+    
     game.reset_after_round()
     end_round = 1000000
     round = 1
@@ -52,9 +55,6 @@ def startGame(map_field_sort,map_size):
     show_every_step = True
     running = True
     while running:
-        
-        #if round  6:
-            #time.sleep(0.3)
         screen.fill((0,0,0))
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -70,41 +70,24 @@ def startGame(map_field_sort,map_size):
                     show_every_step = not show_every_step
                 if event.key == pygame.K_h:
                     game.score_history.plot_score()
-                if event.key == pygame.K_t:
-                    game.agent.go_random = not game.agent.go_random
-                    print(game.agent.go_random)
-                if event.key == pygame.K_6:
-                    game.agent.manual_exploratory_wert += 0.1
-                if event.key == pygame.K_5:
-                    game.agent.manual_exploratory_wert -= 0.1
                 if event.key == pygame.K_s:
                     agent_name = input("write agent name? ")
                     game.agent.save_agent(agent_name)
-                if event.key == pygame.K_s:
-                    game.gameMap.living_penaly += 0.1
-                    print("Living penalty: ", game.gameMap.living_penaly)
-                if event.key == pygame.K_s:
-                    game.gameMap.living_penaly -= 0.1
-                    print("Living penalty: ", game.gameMap.living_penaly)
-                    
+                if event.key == pygame.K_j:
+                    game.score_history.plot_mean_score()
 
         if round != end_round:
             move = game.agent.getMove(round, game.gameMap) 
             game.moveAgent(move)
             if(game.isEnd()):
                 game.save_score()
-                #game.learn_agent()
                 game.printGame(screen)
                 game.reset_after_round()
                 round+=1
                 print_settings(screen,round,FPS)
                 pygame.display.update()
-                
-                #running = False
         else:
             running = False 
-        #game.printGame(screen)
-        #pygame.display.update()
         if show_every_step:
             game.printGame(screen)
             print_settings(screen,round, FPS) 
@@ -128,25 +111,27 @@ def print_settings(screen, round, FPS):
 
 
 
-def startProgram(manual,map_field_sort, map_size):
+def startProgram(manual,map_field_sort, map_size, train_agent):
     pygame.init()
     if manual:
         startManualGame(map_field_sort,map_size)
     else:
-        startGame(map_field_sort,map_size)
+        startGame(map_field_sort,map_size, train_agent)
 
 def get_arguments():
     parser = optparse.OptionParser()
     parser.add_option("-m","--manual", action="store_true", dest="manual", help="if selected, game will be started in manual control")
-    parser.add_option("-s","--field_sort", action="store", dest="map_field_sort", help="RANDOM, BAHN, GRASS, SUMPF, ICE")
+    parser.add_option("-s","--field_sort", action="store", dest="map_field_sort",default="GRASS", help="RANDOM, BAHN, GRASS, SUMPF, ICE")
+    parser.add_option("-t","--train_agent", action="store", dest="train_agent",default="", help="\"\" to learn new agent or write name of agent to be loaded")
     opts, args = parser.parse_args()
     return opts
 
 
 if __name__ == '__main__':
     opts = get_arguments()
-    map_field_sort = "BAHN"
-    manual = False
+    map_field_sort = opts.map_field_sort # "GRASS"
+    train_agent = opts.train_agent# ""
+    manual = opts.manual # False
     map_size = (5,5)
-    startProgram(manual,map_field_sort, map_size)
+    startProgram(manual,map_field_sort, map_size, train_agent)
     print(opts)

@@ -11,4 +11,4 @@ class FieldSort(Enum):
 
     @classmethod
     def takeRandomField(cls):
-        return np.random.choice([FieldSort.GRASS, FieldSort.BAHN,FieldSort.ICE,FieldSort.SUMPF], p = [0.4,0.3,0.1,0.2])
+        return np.random.choice([FieldSort.GRASS, FieldSort.BAHN,FieldSort.ICE,FieldSort.SUMPF], p = [0.25,0.25,0.25,0.25])

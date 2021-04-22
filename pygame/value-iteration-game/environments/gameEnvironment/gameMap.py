@@ -35,7 +35,7 @@ class GameMap:
 
 
     def load_map(self, map_field_sort):
-        size = "23x23"
+        size = "5x5"
         dict_field_rewards = self.load_dict(r"C:\Users\amilicev\Desktop\Bachelor\git\BT_Milicevic\pygame\value-iteration-game\map_data\reward\dict_field_rewards_"+ size + ".json")
         dict_field_sort = self.load_dict(r"C:\Users\amilicev\Desktop\Bachelor\git\BT_Milicevic\pygame\value-iteration-game\map_data\sort\dict_field_sort_"+ size + ".json")
         for sort, array_of_position in dict_field_sort.items():

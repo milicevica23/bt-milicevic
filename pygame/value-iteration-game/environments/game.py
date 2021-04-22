@@ -10,7 +10,7 @@ import pygame
 class Game:
     def __init__(self,manual,map_field_sort, map_size):
         self.manual = manual
-        self.show_policy = True
+        self.show_policy = False
         self.gameMap = GameMap(map_field_sort,map_size)
         self.agent = getAgent(manual, map_size, self.gameMap.get_reward_vector())
         self.score = Score()
@@ -28,28 +28,13 @@ class Game:
 
 
     def moveAgent(self, move):
-        self.living_penaly = -0.1
         if self.gameMap.is_move_allowed(self.agent.position,move):
             self.agent.moveAgent(move)
             reward = self.gameMap.take_reward(self.agent.position)
-            self.score.add_reward(reward+self.living_penaly)
-            if not self.manual:
-                history = self.agent.stateHistory[-1]
-                history_with_reward = (history[0],history[1], reward)
-                self.agent.stateHistory[-1] = history_with_reward 
-        else:
-            if not self.manual:
-                reward = 0
-                history = self.agent.stateHistory[-1]
-                history_with_reward = (history[0],history[1], reward)
-                self.agent.stateHistory[-1] = history_with_reward 
-                self.score.add_reward(reward+self.living_penaly)
+            self.score.add_reward(reward)
             
     def isEnd(self):
         if self.agent.position == self.gameMap.get_end_position() or self.agent.move_number > 300:
-            # if self.agent.move_number > 300:
-            #     self.score.add_reward(-10)
-
             return True
         else:
             return False 
@@ -59,9 +44,9 @@ class Game:
         self.score_history.add_score(score)
 
     def print_title(self,screen):
-        #title_font = pygame.font.Font("freesansbold.ttf",48)
-        #title = title_font.render("GridWorld",True,(50,50,50))
-        #screen.blit(title,(860,40))
+        # title_font = pygame.font.Font("freesansbold.ttf",48)
+        # title = title_font.render("GridWorld",True,(50,50,50))
+        # screen.blit(title,(860,40))
         pass
     
     def reset_after_round(self):

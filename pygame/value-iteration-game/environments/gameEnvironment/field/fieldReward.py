@@ -4,7 +4,7 @@ import numpy as np
 class FieldReward(Enum):
     DIAMANT = 1
     FIRE = -1
-    NONE = -0.1
+    NONE = -100
     WIN = 2
 
     @classmethod
