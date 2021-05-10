@@ -6,10 +6,12 @@ import numpy as np
 from collections import defaultdict
 from environments.agents.move import Move
 
+from config import ICONS_PATH,MAP_FIELD_PATH,MAP_REWARD_PATH
+
 class GameMap:
 
     def __init__(self, map_field_sort,map_size):
-        np.random.seed(3)
+        np.random.seed(4)
         self.field_dict = {}
         self.x_num_field = map_size[0] 
         self.y_num_field = map_size[0]
@@ -35,9 +37,8 @@ class GameMap:
 
 
     def load_map(self, map_field_sort):
-        size = "5x5"
-        dict_field_rewards = self.load_dict(r"C:\Users\amilicev\Desktop\Bachelor\git\BT_Milicevic\pygame\value-iteration-game\map_data\reward\dict_field_rewards_"+ size + ".json")
-        dict_field_sort = self.load_dict(r"C:\Users\amilicev\Desktop\Bachelor\git\BT_Milicevic\pygame\value-iteration-game\map_data\sort\dict_field_sort_"+ size + ".json")
+        dict_field_rewards = self.load_dict(r"{}".format(MAP_REWARD_PATH))
+        dict_field_sort = self.load_dict(r"{}".format(MAP_FIELD_PATH))
         for sort, array_of_position in dict_field_sort.items():
             for position in array_of_position:
                 tuple_position = (position[0],position[1])
@@ -177,11 +178,3 @@ class GameMap:
                 if self.field_dict[(x,y)].field_reward != FieldReward.NONE and self.field_dict[(x,y)].field_reward != FieldReward.WIN:
                     self.reward_state.append((x,y,1)) 
 
-
-def generate_map():
-    # rewards_to_save = defaultdict(list)
-    # sort_to_save = defaultdict(list)
-    # np.random.seed()
-    #self.save_rewards(rewards_to_save, "dict_field_rewards.txt")
-    #self.save_rewards(sort_to_save,"dict_field_sort.txt")
-    pass

@@ -8,12 +8,11 @@ import pygame
 
 
 class Game:
-    def __init__(self,manual,map_field_sort, map_size):
-        self.manual = manual
+    def __init__(self,map_field_sort, map_size, transfer_agent):
         self.show_policy = False
-        self.is_q_value = False
+        self.is_q_value = True
         self.gameMap = GameMap(map_field_sort,map_size)
-        self.agent = getAgent(manual, map_size, self.gameMap.get_reward_vector())
+        self.agent = getAgent(map_size, self.gameMap.get_reward_vector(), transfer_agent)
         self.score = Score()
         self.score_history = ScoreHistory()
 
@@ -59,10 +58,7 @@ class Game:
     def reset_after_round(self):
         self.gameMap.resetMap()
         self.score.reset_score()
-        if not self.manual:
-            self.agent.reset_agent()
-        else:
-            self.agent.position = (0,0)
+        self.agent.reset_agent()
     
     def learn_agent(self):
         self.agent.learn(self.gameMap,self.score_history.score_history[-1])

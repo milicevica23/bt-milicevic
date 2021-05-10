@@ -3,8 +3,10 @@ import os
 from .fieldSort import FieldSort
 from .fieldReward import FieldReward
 from environments.agents.move import Move
+from config import ICONS_PATH
 
-icons_path = r"C:/Users/amilicev/Desktop/Bachelor/git/BT_Milicevic/pygame/game/environments/icons"
+
+icons_path = r"{}".format(ICONS_PATH)
 grassimg = pygame.image.load(os.path.join(icons_path,"grass.png"))
 wallimg = pygame.image.load(os.path.join(icons_path,"wall.png"))
 iceimg = pygame.image.load(os.path.join(icons_path,"ice.png"))
