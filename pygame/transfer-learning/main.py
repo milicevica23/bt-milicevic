@@ -24,6 +24,7 @@ def startGame(map_field_sort,map_size,agent_name,transfer_agent):
     end_round = 1000000
     round = 1
     FPS = 1
+    pause = False
     show_every_step = True
     running = True
     while running:
@@ -32,8 +33,6 @@ def startGame(map_field_sort,map_size,agent_name,transfer_agent):
             if event.type == pygame.QUIT:
                 running = False
             if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_p:
-                    game.change_visible_mode()
                 if event.key == pygame.K_UP:
                     FPS+=1
                 if event.key == pygame.K_DOWN:
@@ -46,53 +45,60 @@ def startGame(map_field_sort,map_size,agent_name,transfer_agent):
                     game.agent.save_q_agent()
                 if event.key == pygame.K_j:
                     game.score_history.plot_mean_score()
+                if event.key == pygame.K_b:
+                    pause = not pause
                 if event.key == pygame.K_q:
-                    game.is_q_value = not game.is_q_value
+                    game.agent.is_q_value = not game.agent.is_q_value
                     game.score_history.score_history = []
                     game.score_history.score_history_average = []
-                    if game.is_q_value:
+                    if game.agent.is_q_value:
                         print("q_agent")
                     else:
                         print("v_agent")
 
-        if round != end_round:
-            move = game.agent.getMove(round, game.gameMap,game.is_q_value) 
-            game.moveAgent(move)
-            if(game.isEnd()):
-                game.save_score()
-                game.printGame(screen)
-                game.reset_after_round()
-                round+=1
-                print_settings(screen,round,FPS)
-                pygame.display.update()
-        else:
-            running = False 
+        if not pause:
+            if round != end_round:
+                move = game.agent.getMove(game.gameMap) 
+                game.moveAgent(move)
+                if(game.isEnd()):
+                    game.save_score()
+                    
+                    game.reset_after_round()
+                    round+=1
+                    if not show_every_step:
+                        game.printGame(screen)
+                        print_settings(screen,round,FPS)
+                        pygame.display.update()
+            else:
+                running = False 
         if show_every_step:
             game.printGame(screen)
-            print_settings(screen,round, FPS) 
+            print_settings(screen,round,FPS) 
             pygame.display.update()
             print(FPS)
             clock.tick(FPS)
         
+        
 
 
 def print_settings(screen, round, FPS):
+    color = (100,100,100)
     round_font = pygame.font.Font("freesansbold.ttf",32)
-    round_title = round_font.render("Round:"+ str(round),True,(50,50,50))
-    screen.blit(round_title,(750,120))
-    FPS_font = pygame.font.Font("freesansbold.ttf",32)
+    round_title = round_font.render("Round: "+ str(round),True,color)
+    screen.blit(round_title,(810,10))
+    FPS_font = pygame.font.Font("freesansbold.ttf",15)
     if FPS == 0:
-        FPS_title = FPS_font.render("FPS:" + str(FPS) +" -> maximal speed" ,True,(50,50,50))
+        FPS_title = FPS_font.render("FPS:" + str(FPS) +" -> maximal speed" ,True,color)
     else:  
-        FPS_title = FPS_font.render("FPS:" + str(FPS),True,(50,50,50))
-    screen.blit(FPS_title,(750,80))
+        FPS_title = FPS_font.render("FPS:" + str(FPS),True,color)
+    screen.blit(FPS_title,(10,10))
 
 
 
 def get_arguments():
     parser = optparse.OptionParser()
     parser.add_option("-m","--manual", action="store_true", dest="manual", help="if selected, game will be started in manual control")
-    parser.add_option("-s","--field_sort", action="store", dest="map_field_sort",default="RANDOM", help="RANDOM, BAHN, GRASS, SUMPF, ICE")
+    parser.add_option("-s","--field_sort", action="store", dest="map_field_sort",default="BAHN", help="RANDOM, BAHN, GRASS, SUMPF, ICE")
     parser.add_option("-t","--train_agent", action="store", dest="train_agent",default="", help=" leave empty to learn new agent or write name of agent to be loaded")
     opts, args = parser.parse_args()
     return opts
@@ -103,7 +109,7 @@ if __name__ == '__main__':
     map_field_sort = opts.map_field_sort # "GRASS"
     train_agent = opts.train_agent
     manual = opts.manual # False
-    transfer_agent = True
+    transfer_agent = False
     map_size = (5,5)
     startGame(map_field_sort,map_size, train_agent, transfer_agent)
     print(opts)

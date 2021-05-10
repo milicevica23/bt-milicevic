@@ -12,12 +12,28 @@ from ..gameEnvironment.field.fieldReward import FieldReward
 import re
 import json
 
+icons_path = r"{}".format(ICONS_PATH)
 
 playerimg = pygame.image.load(os.path.join(ICONS_PATH,"robotics.png"))
+
+endcastleimg = pygame.image.load(os.path.join(icons_path,"castle.png"))
+grassimg = pygame.image.load(os.path.join(icons_path,"grass.png"))
+iceroadimg = pygame.image.load(os.path.join(icons_path,"iceroad1.png"))
+sumpfimg = pygame.image.load(os.path.join(icons_path,"swamp.png"))
+bahnimg = pygame.image.load(os.path.join(icons_path,"road2.png"))
+
+lefticon = pygame.image.load(os.path.join(icons_path,"left5.png"))
+righticon = pygame.image.load(os.path.join(icons_path,"right5.png"))
+upicon = pygame.image.load(os.path.join(icons_path,"up5.png"))
+downicon = pygame.image.load(os.path.join(icons_path,"down5.png"))
+
+AGENT_X = 251
+AGENT_Y = 45
 
 
 class TransferAgent():
     def __init__(self,map_size):
+        self.is_q_value = True
         self.move_number = 0
         self.position = (0,0)
         self.game_field_size = map_size
@@ -37,23 +53,210 @@ class TransferAgent():
         self.position = (self.position[0] + move.value[0],self.position[1] + move.value[1])
 
     def printAgent(self,screen):
-        screen.blit(playerimg,(10 + self.position[1]*32,5 + self.position[0]*32))
+        screen.blit(playerimg,(AGENT_X + self.position[1]*32,AGENT_Y + self.position[0]*32))
 
-    # def getMove(self,round,game_map,is_q_value):
-    #     self.move_number+=1
-    #     for agent_name, q_value in self.q_values.items():
-    #         max_value = float("-inf")
-    #         max_move = Move.DOWN
-    #         for move,value in q_value[game_map.get_reward_vector()][self.position].items():
-    #             if value > max_value:
-    #                 max_move = move
-    #                 max_value = value
+    def print_policy(self,screen, game_map):
+        for position, field in game_map.field_dict.items():
+            max_value = float("-inf")
+            max_move = Move.DOWN
+            if game_map.field_dict[position].field_sort.name in self.q_values:
+                q_value = self.q_values[game_map.field_dict[position].field_sort.name]
+                for move,value in q_value[game_map.get_reward_vector()][position].items():
+                    if value > max_value:
+                        max_move = move
+                        max_value = value          
+            else:
+                for agent_name, q_value in self.q_values.items():
+                    max_value = float("-inf")
+                    max_move = Move.DOWN
+                    for move,value in q_value[game_map.get_reward_vector()][position].items():
+                        if value > max_value:
+                            max_move = move
+                            max_value = value
+
+            field.print_field_with_policy(screen,max_move)
+    
+    def print_policy_table(self,screen, game_map):
+        table_line_dict = {
+            "horizontal" : [(40,320), (752,320)],
+            "vertical" : [(80,290), (80,720)],
+        }
+
+        for line, start_end in table_line_dict.items():
+            pygame.draw.line(screen,color=(100,100,100),start_pos=start_end[0], end_pos=start_end[1],width=2)
+
+        
+        for i in range(1,17):
+            position_x = (80 + i*42)
+            if i % 4 == 0:
+                pygame.draw.line(screen,color=(100,100,100),start_pos=(position_x,290), end_pos=(position_x,720),width=2)
+            else:
+                pygame.draw.line(screen,color=(100,100,100),start_pos=(position_x,300), end_pos=(position_x,720),width=1)
+
+        for i in range(1,26):
+            position_y = (320 + i*16)
+            if i % 5 == 0:
+                pygame.draw.line(screen,color=(100,100,100),start_pos=(40,position_y), end_pos=(752,position_y),width=2)
+            else:
+                pygame.draw.line(screen,color=(100,100,100),start_pos=(40,position_y), end_pos=(752,position_y),width=1)
+
+
+        color = (100,100,100)
+        font = pygame.font.Font("freesansbold.ttf",11)
+        position_x = 86
+        position_y = 324
+        start_x = position_x
+        field_position_x = position_x - 37
+        field_position_y = position_y
+        for x in range(0,5):
+            for y in range(0,5):
+                field_position = (x,y)
+                value = font.render(str(field_position),True,color)
+                screen.blit(value,(field_position_x,field_position_y))
+
+                for agent_name, q_value in self.q_values.items():
+                    q_dict = q_value[game_map.get_reward_vector()][field_position]
+                    for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                        value = q_dict[action]
+                        if np.abs(value) > 999:
+                            value = round(value)
+                        elif np.abs(value) > 99:
+                            value = round(value,1)
+                        elif np.abs(value) > 9:
+                            value = round(value,2)
+                        else:
+                            value = round(value,3)
+                        value = font.render(str(value),True,color)
+                        screen.blit(value,(position_x,position_y))
+                        position_x = position_x + 42
+                
+                position_x = start_x
+                position_y = position_y + 16
+                field_position_y = field_position_y + 16
+
+        agent_name_x = 147   
+        agent_name_y = 275
+
+        action_x = 85
+        action_y = 305
+        for agent_name, q_value in self.q_values.items():
+            value = font.render(agent_name[:10],True,color)
+            screen.blit(value,(agent_name_x,agent_name_y))
+            agent_name_x = agent_name_x + 168
+            for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                value = action.name
+                if value == "UP":
+                    value = font.render("  " + value,True,color)
+                else:
+                    value = font.render(value,True,color)
+                screen.blit(value,(action_x,action_y))
+                action_x = action_x + 42
+                
+        font = pygame.font.Font("freesansbold.ttf",16)
+        value = font.render(str(game_map.get_reward_vector()),True,color)
+        screen.blit(value,(370,220))
             
-    #     field_sort_probabilities = game_map.field_dict[self.position].field_sort.value
-    #     max_move = self.chooseRandomMove(max_move,[field_sort_probabilities[0],field_sort_probabilities[1],field_sort_probabilities[2]])
-    #     return max_move
+         
+    def print_state(self,screen,game_map):
+        color = (100,100,100)
+        screen.blit(playerimg,(920,300))
+        font = pygame.font.Font("freesansbold.ttf",32)
+        value = font.render(str(self.position),True,color)
+        screen.blit(value,(970,300))
 
-    def getMove(self,round,game_map,is_q_value):
+        field_sort_images = {
+            FieldSort.GRASS : grassimg,
+            FieldSort.ICE: iceroadimg,
+            FieldSort.SUMPF: sumpfimg,
+            FieldSort.BAHN: bahnimg,
+            FieldSort.END: endcastleimg 
+        }
+
+        icon_x = 980
+        icon_y = 450
+        screen.blit(field_sort_images[game_map.field_dict[self.position].field_sort],(icon_x, icon_y))
+
+
+        screen.blit(lefticon,(icon_x-33, icon_y))
+        screen.blit(upicon,(icon_x, icon_y-33))
+        screen.blit(righticon,(icon_x+33, icon_y))
+        screen.blit(downicon,(icon_x, icon_y+33))
+
+
+        actions = {
+            Move.UP : (icon_x-30,icon_y-60),
+            Move.LEFT : (icon_x-150,icon_y+10),
+            Move.RIGHT : (icon_x+80,icon_y+10),
+            Move.DOWN : (icon_x-30,icon_y+80),
+        }
+
+        font = pygame.font.Font("freesansbold.ttf",16)
+        for action,position in actions.items():
+            max_value = float("-inf")
+            agent = ""
+            if game_map.field_dict[self.position].field_sort.name in self.q_values:
+                q_value = self.q_values[game_map.field_dict[self.position].field_sort.name]
+                value = q_value[game_map.get_reward_vector()][self.position][action]
+                if value > max_value:
+                    max_value = value
+                    agent = game_map.field_dict[self.position].field_sort.name
+            else:
+                for agent_name, q_value in self.q_values.items():
+                    value = q_value[game_map.get_reward_vector()][self.position][action]
+                    if value > max_value:
+                        max_value = value
+                        agent = agent_name
+            
+            if np.abs(max_value) > 999:
+                max_value = round(max_value)
+            elif np.abs(max_value) > 99:
+                max_value = round(max_value,1)
+            elif np.abs(max_value) > 9:
+                max_value = round(max_value,2)
+            else:
+                max_value = round(max_value,3)
+            value = font.render(agent + ": " + str(max_value),True,color)
+            screen.blit(value,position)
+
+
+        max_value = float("-inf")
+        max_move = Move.DOWN
+        agent = ""
+        if game_map.field_dict[self.position].field_sort.name in self.q_values:
+            q_value = self.q_values[game_map.field_dict[self.position].field_sort.name]
+            for move,value in q_value[game_map.get_reward_vector()][self.position].items():
+                if value > max_value:
+                    max_move = move
+                    max_value = value
+                    agent = game_map.field_dict[self.position].field_sort.name
+        else:
+            for agent_name, q_value in self.q_values.items():
+                for move,value in q_value[game_map.get_reward_vector()][self.position].items():
+                    if value > max_value:
+                        max_move = move
+                        max_value = value
+                        agent = agent_name
+
+        field_policy = {
+                Move.UP : upicon,
+                Move.DOWN: downicon,
+                Move.LEFT: lefticon,
+                Move.RIGHT: righticon
+            }
+        if np.abs(max_value) > 999:
+            max_value = round(max_value)
+        elif np.abs(max_value) > 99:
+            max_value = round(max_value,1)
+        elif np.abs(max_value) > 9:
+            max_value = round(max_value,2)
+        else:
+            max_value = round(max_value,3)
+        value = font.render(agent + ": " + str(max_value),True,color)
+        screen.blit(value,((920 + 50,icon_y+160)))
+        screen.blit(field_policy[max_move], (920,icon_y+150))
+
+
+    def getMove(self,game_map):
         self.move_number+=1
 
         if game_map.field_dict[self.position].field_sort.name in self.q_values:
@@ -111,8 +314,8 @@ class TransferAgent():
     
 
 class VAgent():
-
     def __init__(self, map_size, reward_vector):
+        self.is_q_value = True
         self.move_number = 0
         self.position = (0,0)
         self.game_field_size = map_size
@@ -150,15 +353,13 @@ class VAgent():
     def moveAgent(self, move : Move):
         self.position = (self.position[0] + move.value[0],self.position[1] + move.value[1])
     
-    def printAgent(self,screen):
-        screen.blit(playerimg,(10 + self.position[1]*32,5 + self.position[0]*32))
         
-    def getMove(self,round,game_map,is_q_value):
+    def getMove(self,game_map):
         self.move_number+=1
-        if is_q_value:
-            return self.getQMove(round,game_map)
+        if self.is_q_value:
+            return self.getQMove(game_map)
         else:
-            return self.getVMove(round,game_map)
+            return self.getVMove(game_map)
 
     def chooseRandomMove(self, action, probabilities = [0.8, 0.1, 0.1]):
         if action == Move.UP:
@@ -171,7 +372,7 @@ class VAgent():
             return np.random.choice([Move.RIGHT,Move.UP, Move.DOWN], p=probabilities)
 
 
-    def getVMove(self,round,game_map):
+    def getVMove(self,game_map):
         max_value = float("-inf")
         max_move = Move.DOWN
         for move in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
@@ -187,7 +388,7 @@ class VAgent():
         new_max_position = (self.position[0] + max_move.value[0],self.position[1] + max_move.value[1])
         return max_move
 
-    def getQMove(self,round,game_map):
+    def getQMove(self,game_map):
         max_value = float("-inf")
         max_move = Move.DOWN
         for move,value in self.q_field_dict[game_map.get_reward_vector()][self.position].items():
@@ -220,8 +421,7 @@ class VAgent():
             
             print(delta)
             if delta < 1e-3:
-                break 
-
+               break 
 
         for game_state, position_values in self.q_field_dict.items():
             for field_position, q_dict in position_values.items():
@@ -363,6 +563,244 @@ class VAgent():
                 
             map_dict[game_state] = position_dict
         self.q_field_dict =  map_dict
+
+
+    def printAgent(self,screen):
+        screen.blit(playerimg,(AGENT_X + self.position[1]*32,AGENT_Y + self.position[0]*32))
+
+    def print_policy(self,screen, gameMap):
+        if self.is_q_value:
+            q_values = self.q_field_dict[gameMap.get_reward_vector()]
+            for position, field in gameMap.field_dict.items():
+                position_q_dictionary = q_values[position]
+                max_value = float("-inf")
+                max_move = Move.UP
+                for move, q_value in position_q_dictionary.items():
+                    if q_value > max_value:
+                        max_move = move
+                        max_value = q_value
+
+                field.print_field_with_policy(screen,max_move)
+        else:
+            values = self.field_dict[gameMap.get_reward_vector()]
+            for field_position, value in values.items():
+                max_value = float("-inf")
+                max_move = Move.DOWN
+                for move in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                    if gameMap.is_move_allowed(field_position,move):
+                        new_position = (field_position[0] + move.value[0],field_position[1] + move.value[1])
+                        value = values[new_position]
+                        if value > max_value:
+                            max_move = move
+                            max_value = value
+
+
+                gameMap.field_dict[field_position].print_field_with_policy(screen,max_move)
+
+
+    def print_policy_table(self,screen, game_map):
+        table_line_dict = {
+            "horizontal" : [(40,320), (248,320)],
+            "vertical" : [(80,290), (80,720)],
+        }
+
+        for line, start_end in table_line_dict.items():
+            pygame.draw.line(screen,color=(100,100,100),start_pos=start_end[0], end_pos=start_end[1],width=2)
+
+        for i in range(1,5):
+            position_x = (80 + i*42)
+            if i % 4 == 0:
+                pygame.draw.line(screen,color=(100,100,100),start_pos=(position_x,290), end_pos=(position_x,720),width=2)
+            else:
+                pygame.draw.line(screen,color=(100,100,100),start_pos=(position_x,300), end_pos=(position_x,720),width=1)
+
+        for i in range(1,26):
+            position_y = (320 + i*16)
+            if i % 5 == 0:
+                pygame.draw.line(screen,color=(100,100,100),start_pos=(40,position_y), end_pos=(248,position_y),width=2)
+            else:
+                pygame.draw.line(screen,color=(100,100,100),start_pos=(40,position_y), end_pos=(248,position_y),width=1)
+
+
+        color = (100,100,100)
+        font = pygame.font.Font("freesansbold.ttf",11)
+        position_x = 86
+        position_y = 324
+        start_x = position_x
+        field_position_x = position_x - 37
+        field_position_y = position_y
+        for x in range(0,5):
+            for y in range(0,5):
+                field_position = (x,y)
+                value = font.render(str(field_position),True,color)
+                screen.blit(value,(field_position_x,field_position_y))
+
+                q_dict = self.q_field_dict[game_map.get_reward_vector()][field_position]
+                for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                    value = q_dict[action]
+                    if np.abs(value) > 999:
+                        value = round(value)
+                    elif np.abs(value) > 99:
+                        value = round(value,1)
+                    elif np.abs(value) > 9:
+                        value = round(value,2)
+                    else:
+                        value = round(value,3)
+                    value = font.render(str(value),True,color)
+                    screen.blit(value,(position_x,position_y))
+                    position_x = position_x + 42
+                
+                position_x = start_x
+                position_y = position_y + 16
+                field_position_y = field_position_y + 16
+
+
+        action_x = 85
+        action_y = 305
+
+        for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+            value = action.name
+            if value == "UP":
+                value = font.render("  " + value,True,color)
+            else:
+                value = font.render(value,True,color)
+            screen.blit(value,(action_x,action_y))
+            action_x = action_x + 42
+
+
+        font = pygame.font.Font("freesansbold.ttf",16)
+        value = font.render(str(game_map.get_reward_vector()),True,color)
+        screen.blit(value,(370,220))
+
+
+        if self.field_dict:
+
+            table_line_dict = {
+                "horizontal" : [(340,320), (422,320)],
+                "vertical" : [(380,290), (380,720)],
+            }
+
+            for line, start_end in table_line_dict.items():
+                pygame.draw.line(screen,color=(100,100,100),start_pos=start_end[0], end_pos=start_end[1],width=2)
+
+            
+            position_x = (380 + 42)
+            pygame.draw.line(screen,color=(100,100,100),start_pos=(position_x,290), end_pos=(position_x,720),width=2)
+            
+
+            for i in range(1,26):
+                position_y = (320 + i*16)
+                if i % 5 == 0:
+                    pygame.draw.line(screen,color=(100,100,100),start_pos=(340,position_y), end_pos=(422,position_y),width=2)
+                else:
+                    pygame.draw.line(screen,color=(100,100,100),start_pos=(340,position_y), end_pos=(422,position_y),width=1)
+            
+            color = (100,100,100)
+            font = pygame.font.Font("freesansbold.ttf",11)
+            position_x = 386
+            position_y = 324
+            field_position_x = position_x - 37
+            field_position_y = position_y
+            for x in range(0,5):
+                for y in range(0,5):
+                    field_position = (x,y)
+                    value = font.render(str(field_position),True,color)
+                    screen.blit(value,(field_position_x,field_position_y))
+
+                    value = self.field_dict[game_map.get_reward_vector()][field_position]
+            
+                    if np.abs(value) > 999:
+                        value = round(value)
+                    elif np.abs(value) > 99:
+                        value = round(value,1)
+                    elif np.abs(value) > 9:
+                        value = round(value,2)
+                    else:
+                        value = round(value,3)
+                    value = font.render(str(value),True,color)
+                    screen.blit(value,(position_x,position_y))
+                    
+                    position_y = position_y + 16
+                    field_position_y = field_position_y + 16
+
+            value_x = 386
+            value_y = 305
+            value = font.render("value",True,color)
+            screen.blit(value,(value_x,value_y))
+
+    def print_state(self,screen,game_map):
+        color = (100,100,100)
+        screen.blit(playerimg,(920,300))
+        font = pygame.font.Font("freesansbold.ttf",32)
+        value = font.render(str(self.position),True,color)
+        screen.blit(value,(970,300))
+
+        field_sort_images = {
+            FieldSort.GRASS : grassimg,
+            FieldSort.ICE: iceroadimg,
+            FieldSort.SUMPF: sumpfimg,
+            FieldSort.BAHN: bahnimg,
+            FieldSort.END: endcastleimg 
+        }
+
+        icon_x = 980
+        icon_y = 450
+        screen.blit(field_sort_images[game_map.field_dict[self.position].field_sort],(icon_x, icon_y))
+
+
+        screen.blit(lefticon,(icon_x-33, icon_y))
+        screen.blit(upicon,(icon_x, icon_y-33))
+        screen.blit(righticon,(icon_x+33, icon_y))
+        screen.blit(downicon,(icon_x, icon_y+33))
+
+
+        actions = {
+            Move.UP : (icon_x-10,icon_y-50),
+            Move.LEFT : (icon_x-80,icon_y+10),
+            Move.RIGHT : (icon_x+70,icon_y+10),
+            Move.DOWN : (icon_x-10,icon_y+70),
+        }
+
+        font = pygame.font.Font("freesansbold.ttf",16)
+        for action,position in actions.items():
+            max_value = self.q_field_dict[game_map.get_reward_vector()][self.position][action]
+        
+            if np.abs(max_value) > 999:
+                max_value = round(max_value)
+            elif np.abs(max_value) > 99:
+                max_value = round(max_value,1)
+            elif np.abs(max_value) > 9:
+                max_value = round(max_value,2)
+            else:
+                max_value = round(max_value,3)
+            value = font.render(str(max_value),True,color)
+            screen.blit(value,position)
+    
+
+        max_value = float("-inf")
+        max_move = Move.DOWN
+        for move,value in self.q_field_dict[game_map.get_reward_vector()][self.position].items():
+            if value > max_value:
+                max_move = move
+                max_value = value
+
+        field_policy = {
+                Move.UP : upicon,
+                Move.DOWN: downicon,
+                Move.LEFT: lefticon,
+                Move.RIGHT: righticon
+            }
+        if np.abs(max_value) > 999:
+            max_value = round(max_value)
+        elif np.abs(max_value) > 99:
+            max_value = round(max_value,1)
+        elif np.abs(max_value) > 9:
+            max_value = round(max_value,2)
+        else:
+            max_value = round(max_value,3)
+        value = font.render(str(max_value),True,color)
+        screen.blit(value,((920 + 50,icon_y+160)))
+        screen.blit(field_policy[max_move], (920,icon_y+150))
 
 def from_string_to_tuple(tuple_string):
     return tuple([int(re.findall(r'\d+', element)[0]) for element in tuple_string.split(",")])

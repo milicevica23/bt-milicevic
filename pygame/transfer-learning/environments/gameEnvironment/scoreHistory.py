@@ -16,15 +16,22 @@ class ScoreHistory:
         #self.image = self.build_plot(self.score_history)
 
     def printScoreHistory(self,screen):
-        if len(self.score_history) != 0:  
-            max_score_font = pygame.font.Font("freesansbold.ttf",32)
-            max_score = max_score_font.render("Max Score: " + str(round(np.max(np.array(self.score_history)),3)),True,(50,50,50))
-            screen.blit(max_score,(750,200))
+        color = (100,100,100)
+        font = pygame.font.Font("freesansbold.ttf",32)
+        position_x = 810
+        if len(self.score_history) != 0:      
+            max_score = font.render("Max Score: " + str(round(np.max(np.array(self.score_history)),3)),True,color)
+            screen.blit(max_score,(position_x,90))
 
-            average_score_font = pygame.font.Font("freesansbold.ttf",32)
-            average_score = average_score_font.render("Mean Score: " + str(round(np.mean(np.array(self.score_history)),3)),True,(50,50,50))
-            screen.blit(average_score,(750,240))
-    
+            average_score = font.render("Mean Score: " + str(round(np.mean(np.array(self.score_history)),3)),True,color)
+            screen.blit(average_score,(position_x,130))
+        else:
+            max_score = font.render("Max Score: nan",True,color)
+            screen.blit(max_score,(position_x,90))
+
+            average_score = font.render("Mean Score: nan",True,color)
+            screen.blit(average_score,(position_x,130))
+
     def plot_score(self):
         plt.plot(self.score_history)
         plt.xlabel("#game")

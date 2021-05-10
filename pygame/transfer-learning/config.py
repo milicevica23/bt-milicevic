@@ -4,7 +4,7 @@ EXPERIMENT_NAME = "experiment1"
 MAP_REWARD_NAME = "dict_field_rewards_5x5.json"
 MAP_FIELD = "dict_field_sort_5x5.json" 
 
-AGENT_Q_VALUES = ["SUMPF_agent1","ICE_agent1"]#,"GRASS_agent1"]#"BAHN_agent1",
+AGENT_Q_VALUES = ["SUMPF_agent1","ICE_agent1"]#,"GRASS_agent1","BAHN_agent1"]#,]#,
 
 EXPERIMENT_PATH = BASE_PATH + "/experiments" + "/" + EXPERIMENT_NAME
 MAP_REWARD_PATH = EXPERIMENT_PATH + "/map_data" + "/" + MAP_REWARD_NAME

@@ -77,44 +77,6 @@ class GameMap:
         for position, field in self.field_dict.items():
             field.printField(screen)
 
-    def printGameMapWithPolicy(self,screen, q_values):
-        for position, field in self.field_dict.items():
-            position_q_dictionary = q_values[position]
-            max_value = float("-inf")
-            max_move = Move.UP
-            for move, q_value in position_q_dictionary.items():
-                if q_value > max_value:
-                    max_move = move
-                    max_value = q_value
-
-            field.print_field_with_policy(screen,max_move)
-
-    def printGameMapWithPolicyValue(self,screen, values):
-        for field_position, value in values.items():
-            max_value = float("-inf")
-            max_move = Move.DOWN
-            for move in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
-                if self.is_move_allowed(field_position,move):
-                    new_position = (field_position[0] + move.value[0],field_position[1] + move.value[1])
-                    value = values[new_position]
-                    if value > max_value:
-                        max_move = move
-                        max_value = value
-
-
-            self.field_dict[field_position].print_field_with_policy(screen,max_move)
-
-
-    def printGameMapWithPolicyValueQValue(self,screen, values):
-        for field_position, q_dict in values.items():
-            max_value = float("-inf")
-            max_move = Move.DOWN
-            for move,value in q_dict.items():
-                if value > max_value:
-                    max_move = move
-                    max_value = value
-            self.field_dict[field_position].print_field_with_policy(screen,max_move)
-
     def is_move_allowed(self,position, move):
         new_position = (position[0] + move.value[0],position[1] + move.value[1])
         if new_position[0] < 0 or new_position[0]>self.x_num_field-1 or new_position[1]<0 or new_position[1]>self.y_num_field-1 or self.field_dict[new_position].field_sort == FieldSort.WALL:

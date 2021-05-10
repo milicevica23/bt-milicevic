@@ -9,25 +9,21 @@ import pygame
 
 class Game:
     def __init__(self,map_field_sort, map_size, transfer_agent):
-        self.show_policy = False
-        self.is_q_value = True
         self.gameMap = GameMap(map_field_sort,map_size)
         self.agent = getAgent(map_size, self.gameMap.get_reward_vector(), transfer_agent)
         self.score = Score()
         self.score_history = ScoreHistory()
 
     def printGame(self,screen):
-        if self.show_policy:
-            if self.is_q_value:
-                self.gameMap.printGameMapWithPolicyValueQValue(screen, self.agent.q_field_dict[self.gameMap.get_reward_vector()])
-            else:
-                self.gameMap.printGameMapWithPolicyValue(screen, self.agent.field_dict[self.gameMap.get_reward_vector()])
-        else:
-            self.gameMap.printGameMap(screen)
+        self.gameMap.printGameMap(screen)
         self.agent.printAgent(screen)
+        self.agent.print_policy(screen,self.gameMap)
+        self.agent.print_policy_table(screen,self.gameMap)
+        self.agent.print_state(screen,self.gameMap)
         self.score.printScore(screen)
         self.score_history.printScoreHistory(screen)
         self.print_title(screen)
+        self.print_environments_grid(screen)
 
 
     def moveAgent(self, move):
@@ -50,9 +46,6 @@ class Game:
         self.score_history.add_score(score)
 
     def print_title(self,screen):
-        # title_font = pygame.font.Font("freesansbold.ttf",48)
-        # title = title_font.render("GridWorld",True,(50,50,50))
-        # screen.blit(title,(860,40))
         pass
     
     def reset_after_round(self):
@@ -65,3 +58,14 @@ class Game:
 
     def change_visible_mode(self):
         self.show_policy = not self.show_policy
+
+    
+    def print_environments_grid(self, screen):
+        border_line_dict = {
+            "line1" : [(20,250), (1180,250)],
+            "line2" : [(800,260), (800,750)],
+            "line3" : [(800,10), (800,240)]
+        }
+
+        for line, start_end in border_line_dict.items():
+            pygame.draw.line(screen,color=(100,100,100),start_pos=start_end[0], end_pos=start_end[1],width=3)
