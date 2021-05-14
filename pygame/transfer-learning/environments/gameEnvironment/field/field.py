@@ -85,7 +85,7 @@ class Field():
         if not self.is_reward:
             return FieldReward.NONE.value
         if self.field_sort == FieldSort.END:
-            return self.field_reward.value
+            return FieldReward.NONE.value + self.field_reward.value
         reward = FieldReward.NONE.value + self.field_reward.value
         self.is_reward = False
         return reward

@@ -2,10 +2,10 @@ from enum import Enum
 import numpy as np
 
 class FieldReward(Enum):
-    DIAMANT = 1
+    DIAMANT = 2
     FIRE = -4
-    NONE = -1000
-    WIN = 2
+    NONE = -0.125
+    WIN = 4
 
     @classmethod
     def takeRandomField(cls):

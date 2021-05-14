@@ -20,6 +20,7 @@ class Game:
         self.agent.print_policy(screen,self.gameMap)
         self.agent.print_policy_table(screen,self.gameMap)
         self.agent.print_state(screen,self.gameMap)
+        self.agent.print_optimal_score(screen)
         self.score.printScore(screen)
         self.score_history.printScoreHistory(screen)
         self.print_title(screen)

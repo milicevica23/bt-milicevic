@@ -6,7 +6,8 @@ import numpy as np
 from collections import defaultdict
 from environments.agents.move import Move
 
-from config import ICONS_PATH,MAP_FIELD_PATH,MAP_REWARD_PATH
+from config import ICONS_PATH,MAP_FIELD_PATH,MAP_REWARD_PATH,DYNAMIC_PATH,USE_DYNAMIC
+import re
 
 class GameMap:
 
@@ -32,9 +33,31 @@ class GameMap:
                 if self.field_dict[(x,y)].field_reward != FieldReward.NONE and self.field_dict[(x,y)].field_reward != FieldReward.WIN:
                     self.reward_state.append((x,y,1)) 
 
+
+        self.field_dynamics = {}
+        self.load_dynamics()
+
+    def load_dynamics(self):
+        path = DYNAMIC_PATH
+        with open(path, 'r') as inputfile:
+            string = inputfile.read()
+        load_dict = json.loads(json.loads(string))
+        dict_to_load = {}
+        for field_position_str, dynamics in load_dict.items():
+            field_position = from_string_to_tuple(field_position_str)
+            dict_to_load[field_position] = tuple(dynamics)
+
+        self.field_dynamics = dict_to_load
+
+    
+    def get_field_dynamic(self,field_position):
+        if USE_DYNAMIC:
+            return self.field_dynamics[field_position]
+        else:
+            return self.field_dict[field_position].field_sort.value
+
     def get_reward_vector(self):
         return tuple([reward_tuple[2] for reward_tuple in self.reward_state])
-
 
     def load_map(self, map_field_sort):
         dict_field_rewards = self.load_dict(r"{}".format(MAP_REWARD_PATH))
@@ -69,7 +92,7 @@ class GameMap:
             data = json.loads(json.load(json_file))
         return data
 
-    def save_dict(self,dict_to_save,file_name ):
+    def save_dict(self,dict_to_save,file_name):
         with open(file_name, 'w') as outfile:
             json.dump(json.dumps(dict_to_save), outfile)
 
@@ -140,3 +163,29 @@ class GameMap:
                 if self.field_dict[(x,y)].field_reward != FieldReward.NONE and self.field_dict[(x,y)].field_reward != FieldReward.WIN:
                     self.reward_state.append((x,y,1)) 
 
+def from_string_to_tuple(tuple_string):
+    return tuple([int(re.findall(r'\d+', element)[0]) for element in tuple_string.split(",")])
+
+def generate_dynamics(map_size):
+    path = "/home/aleks/tmp/dynamics.json"
+    min_dynamic = 0.4
+    max_dynamic = 0.96
+    field_dynamics = {}
+    x,y = map_size
+    for i in range(0,x):
+        for j in range(0,y):
+            while True:
+                main_direction = round(random.uniform(min_dynamic, max_dynamic),2)
+                #main_direction = round(min_dynamic + random.random(max_dynamic-min_dynamic),2)
+                if main_direction * 100 % 2 == 0:
+                    break
+            half = round((1 - main_direction)/2,2)
+            field_dynamics[(i,j)] = (main_direction,half,half) 
+            
+    dict_to_save = {}
+    for field_position, dynamic in field_dynamics.items():
+        dict_to_save[str(field_position)] = dynamic
+
+    with open(path, 'w') as outfile:
+        json.dump(json.dumps(dict_to_save), outfile)
+    print(field_dynamics)
