@@ -14,7 +14,8 @@ def startGame(map_field_sort,map_size,agent_name,transfer_agent):
     game = Game(map_field_sort,map_size, transfer_agent)  
     if transfer_agent:
         game.agent.load_q_agents()
-        game.agent.policy_q_evaluation(game.gameMap)
+        #game.agent.policy_q_evaluation(game.gameMap)
+        game.agent.policy_q_evaluation_homogen_dinamic(game.gameMap)
     else:
         if train_agent == "":
             game.agent.learn_environment(game.gameMap)
@@ -102,7 +103,7 @@ def print_settings(screen, round, FPS):
 def get_arguments():
     parser = optparse.OptionParser()
     parser.add_option("-m","--manual", action="store_true", dest="manual", help="if selected, game will be started in manual control")
-    parser.add_option("-s","--field_sort", action="store", dest="map_field_sort",default="RANDOM", help="RANDOM, BAHN, GRASS, SUMPF, ICE")
+    parser.add_option("-s","--field_sort", action="store", dest="map_field_sort",default="GRASS", help="RANDOM, BAHN, GRASS, SUMPF, ICE")
     parser.add_option("-t","--train_agent", action="store", dest="train_agent",default="", help=" leave empty to learn new agent or write name of agent to be loaded")
     opts, args = parser.parse_args()
     return opts

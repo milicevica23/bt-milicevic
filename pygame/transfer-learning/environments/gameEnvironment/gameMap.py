@@ -6,10 +6,12 @@ import numpy as np
 from collections import defaultdict
 from environments.agents.move import Move
 
-from config import ICONS_PATH,MAP_FIELD_PATH,MAP_REWARD_PATH,DYNAMIC_PATH,USE_DYNAMIC
+from config import ICONS_PATH,MAP_FIELD_PATH,MAP_REWARD_PATH,DYNAMIC_PATH,USE_DYNAMIC,USE_HOMOGEN_DYNAMIC
 import re
 
 class GameMap:
+    
+
 
     def __init__(self, map_field_sort,map_size):
         np.random.seed(4)
@@ -36,6 +38,7 @@ class GameMap:
 
         self.field_dynamics = {}
         self.load_dynamics()
+        self.HOMOGEN_DYNAMIC = (-1,-1,-1)
 
     def load_dynamics(self):
         path = DYNAMIC_PATH
@@ -52,7 +55,10 @@ class GameMap:
     
     def get_field_dynamic(self,field_position):
         if USE_DYNAMIC:
-            return self.field_dynamics[field_position]
+            if USE_HOMOGEN_DYNAMIC:
+                return self.HOMOGEN_DYNAMIC
+            else:
+                return self.field_dynamics[field_position]
         else:
             return self.field_dict[field_position].field_sort.value
 
