@@ -274,6 +274,141 @@ class TransferAgent():
 
 
 
+
+    def policy_q_evaluation_homogen_dinamic_with_extension(self,game_map):
+        combination_result = {}
+        value_in_dictionary = 0
+        posible_combination = []
+        agent_list = list(self.q_values_meta.values())
+        for number_of_agents in range(1,len(agent_list)+1):
+            for combination in list(comb.combinations(agent_list, number_of_agents)):
+                posible_combination.append(combination)
+        
+        for combination in posible_combination:
+            list_of_included_agents = list(combination)
+            min_dynamic = 0.01
+            max_dynamic = 1
+            evaluation_results = {}
+            for i in np.arange(min_dynamic,max_dynamic, 0.01):
+    
+                main_direction = round(i,2)
+                if main_direction * 100 % 2 != 0:
+                    continue
+                half = round((1 - main_direction)/2,2)
+                map_dynamic = (main_direction,half,half)
+
+
+                if map_dynamic not in [(0.76,0.12,0.12), (0.4,0.3,0.3), (0.9,0.05,0.05),(0.6,0.2,0.2),(0.8,0.1,0.1)]:
+                    continue
+
+                game_map.HOMOGEN_DYNAMIC = map_dynamic
+
+                CURRENT_DYNAMIC = ()
+                BEST_AGENT_DYNAMIC = ()
+                BEST_AGENT_NAME = ()
+                DIFFERENCE_VALUE = ()
+
+
+                i = 0
+                while True:
+                    delta = 0.0
+                    for game_state, position_values in self.q_evaluate.items():
+                        for field_position, _ in position_values.items():
+                            #if game_state == (1,0,0,1,0):
+                            #    print("")
+                            if game_map.field_dict[field_position].field_sort == FieldSort.WALL:
+                                continue
+                            old_value = self.q_evaluate[game_state][field_position] 
+
+                            curent_dinamic = game_map.get_field_dynamic(field_position)
+                            best_dinamic = ""
+                            
+
+                            candidates = {}
+                            min_difference = float("inf")
+                            for env_dinamic, name in self.q_values_meta.items():
+                                if name in list_of_included_agents:
+                                    difference = self.calculate_cullbac_leibler(curent_dinamic,env_dinamic)
+                                    if np.abs(difference)< 0.1:
+                                        candidates[name] = env_dinamic
+                                        
+
+                            if len(candidates) == 0:
+                                min_difference = float("inf")
+                                for env_dinamic, name in self.q_values_meta.items():
+                                    if name in list_of_included_agents:
+                                        difference = self.calculate_cullbac_leibler(curent_dinamic,env_dinamic)
+                                        if min_difference > np.abs(difference):
+                                            min_difference = np.abs(difference)
+                                            best_dinamic = name
+                                            CURRENT_DYNAMIC = curent_dinamic
+                                            BEST_AGENT_DYNAMIC = env_dinamic
+                                            BEST_AGENT_NAME = name
+                                            DIFFERENCE_VALUE = min_difference
+                            else:
+                                max_difference = float("-inf")
+                                for env_name,env_dinamic in candidates.items():
+                                    q_value = self.q_values[env_name]
+                                    _value = float("-inf")
+                                    for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                                        value_for_action = q_value[game_state][field_position][action]
+                                        if value_for_action > _value:
+                                            _value = value_for_action
+                                    if _value > max_difference:
+                                        max_difference = _value
+                                        best_dinamic = env_name
+                                        CURRENT_DYNAMIC = curent_dinamic
+                                        BEST_AGENT_DYNAMIC = env_dinamic
+                                        BEST_AGENT_NAME = env_name
+                                        DIFFERENCE_VALUE = self.calculate_cullbac_leibler(curent_dinamic,env_dinamic) 
+                            
+                            
+                            q_value = self.q_values[best_dinamic]
+                            max_value = float("-inf")
+                            max_action = Move.DOWN
+                            for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                                value_for_action = q_value[game_state][field_position][action]
+                                if value_for_action > max_value:
+                                    max_value = value_for_action
+                                    max_action = action
+
+                            new_value = self.calculate_q_evaluation_value(max_action,field_position,game_map,game_state)
+                            self.q_evaluate[game_state][field_position] = new_value
+                            delta += np.abs(old_value - new_value)
+                    
+                    print("delta: ", delta)
+                    print("round", i)
+                    i +=1
+                    if delta < 1e-3 or i>1:#000:
+                        break
+
+                one_map_dynamic_result = {}
+                one_map_dynamic_result["CURRENT_DYNAMIC"] =  CURRENT_DYNAMIC
+                one_map_dynamic_result["BEST_AGENT_DYNAMIC"] =  BEST_AGENT_DYNAMIC
+                one_map_dynamic_result["BEST_AGENT_NAME"] =  BEST_AGENT_NAME
+                one_map_dynamic_result["DIFFERENCE_VALUE"] = DIFFERENCE_VALUE 
+                one_map_dynamic_result["COMBINATION"] = combination
+                one_map_dynamic_result["Q_VALUE"] = self.q_evaluate[(1,1,1,1,1)][(0,0)]
+                evaluation_results[map_dynamic] = one_map_dynamic_result
+            
+
+            for env_dinamic, name in self.q_values_meta.items():
+                if name in list_of_included_agents:
+                    max_q_value = evaluation_results[env_dinamic]["Q_VALUE"]
+                    for map_dynamic, one_result in evaluation_results.items():
+                        if name == one_result["BEST_AGENT_NAME"]:
+                            one_result["NORMALIZED_REWARD"] = round(one_result["Q_VALUE"]/max_q_value,3)
+                            one_result["BEST_AGENT_Q_VALUE"] = max_q_value
+
+            combination_result[value_in_dictionary] = evaluation_results
+            value_in_dictionary +=1
+
+        self.save_combination_evaluation_result(combination_result)
+        self.evaluation_score = evaluation_results
+
+
+
+
     def save_combination_evaluation_result(self, cominations_evaluation):
         time_for_path = datetime.now()
         path_time = time_for_path.strftime("%Y%m%d_%H%M%S")

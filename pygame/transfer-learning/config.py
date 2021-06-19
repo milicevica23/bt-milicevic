@@ -1,5 +1,5 @@
 import os
-BASE_PATH= "C:/Users/amilicev/Desktop/Bachelor/git/BT_Milicevic/pygame/transfer-learning"
+BASE_PATH= r"C:\Users\Aleks\Desktop\git\uni\BT_Milicevic\pygame\transfer-learning"
 EXPERIMENT_NAME = "experiment3"
 MAP_REWARD_NAME = "dict_field_rewards_5x5.json"
 MAP_FIELD = "dict_field_sort_5x5.json" 
