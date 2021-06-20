@@ -15,7 +15,9 @@ def startGame(map_field_sort,map_size,agent_name,transfer_agent):
     if transfer_agent:
         #game.agent.load_q_agents()
         #game.agent.policy_q_evaluation(game.gameMap)
-        game.agent.evaluate_GPI(game.gameMap)
+        #game.agent.evaluate_GPI(game.gameMap)
+        #game.agent.evaluate_GPI1(game.gameMap)
+        game.agent.evaluate_GPI_dynamic_adding(game.gameMap)
     else:
         if train_agent == "":
             game.agent.learn_environment(game.gameMap)

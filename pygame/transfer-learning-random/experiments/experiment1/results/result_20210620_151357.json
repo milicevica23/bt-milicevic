@@ -1,0 +1,1 @@
+"{\"0\": {\"AGENT_Q_VALUES\": {}, \"COMBINATION\": \"[0]\", \"Q_VALUE\": -13.665171201608784}, \"1\": {\"AGENT_Q_VALUES\": {\"Optimal\": \"Optimal\"}, \"Q_VALUE\": 2.283289856911098, \"COMBINATION\": [\"Optimal\"]}, \"2\": {\"AGENT_Q_VALUES\": {}, \"COMBINATION\": \"[0, 1, 2]\", \"Q_VALUE\": -22.794635760261713}}"

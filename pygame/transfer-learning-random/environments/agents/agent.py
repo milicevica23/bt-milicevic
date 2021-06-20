@@ -365,38 +365,116 @@ class TransferAgent():
     def evaluate_GPI_dynamic_adding(self, game_map):
         
         AGENTS = []
-        for agent_number in range(5):
-            while True:
-                while True:
-                    main_direction = round(random.uniform(min_dynamic, max_dynamic),2)
-                    if main_direction * 100 % 2 == 0:
-                        break
-                half = round((1 - main_direction)/2,2)
-                new_dynamic = (main_direction,half,half)
-                if new_dynamic not in list(self.transfer_agents.keys()):
-                    break 
+        total_evaluation = {}
+        self.transfer_agents = {}
+        self.current_transfer_agents = {}
+        for agent_number in range(100):
+            print("AGENT NUMBER", agent_number)
+            # min_dynamic = 0.01
+            # max_dynamic = 1
+            # while True:
+            #     while True:
+            #         main_direction = round(random.uniform(min_dynamic, max_dynamic),2)
+            #         if main_direction * 100 % 2 == 0:
+            #             break
+            #     half = round((1 - main_direction)/2,2)
+            #     new_dynamic = (main_direction,half,half)
+            #     if main_direction not in AGENTS:
+            #         break 
+            AGENTS.append(agent_number)
+
+            game_map.TRAINING = True
+            game_map.RANDOM_DYNAMIC = True
+            game_map.generate_dynamics()
+            self.learn_environment(game_map)
+            self.transfer_agents[agent_number] = copy.deepcopy(self.q_field_dict)
+
             
-            AGENTS.append(main_direction)
+            game_map.TRAINING = False
+            self.q_field_dict = copy.deepcopy(self.transfer_agents[agent_number])
+            self.policy_q_evaluation_to_environment(game_map)
+            self.current_transfer_agents[agent_number] = copy.deepcopy(self.q_function_to_environment)
+
+            game_map.TRAINING = False
+            j = 0
+            while True:
+                delta = 0.0
+                for game_state, position_values in self.q_evaluate.items():
+                    for field_position, _ in position_values.items():
+                        if game_map.field_dict[field_position].field_sort == FieldSort.WALL:
+                            continue
+                        old_value = self.q_evaluate[game_state][field_position] 
+                        
+                        best_agent_value = float("-inf")
+                        best_agent_name = ""
+                        best_agent_move = Move.DOWN
+                        for agent in AGENTS:
+                            q_value_current = self.current_transfer_agents[agent]
+                            max_value = float("-inf")
+                            max_action = Move.DOWN
+                            for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                                value_for_action = q_value_current[game_state][field_position][action]
+                                if value_for_action > max_value:
+                                    max_value = value_for_action
+                                    max_action = action
+                            
+                            if max_value > best_agent_value:
+                                best_agent_value = max_value
+                                best_agent_name = agent
+                                best_agent_move = max_action
+                        
+                        
+                        q_value = self.transfer_agents[best_agent_name]
+                        total_max_value = float("-inf")
+                        total_max_action = Move.DOWN
+                        for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                            value_for_action = q_value[game_state][field_position][action]
+                            if value_for_action > total_max_value:
+                                total_max_value = value_for_action
+                                total_max_action = action
+
+                        new_value = self.calculate_q_evaluation_value(total_max_action,field_position,game_map,game_state)
+                        self.q_evaluate[game_state][field_position] = new_value
+                        delta += np.abs(old_value - new_value)
+                
+                print("delta: ", delta)
+                print("round", j)
+                j +=1
+                if delta < 1e-3 or j>ITERATION:##TO CHANGE
+                    break
+
+            result = {}
+            agent_q_values = {}
+            for agent, q_values in self.current_transfer_agents.items():
+                agent_q_values[agent] = np.max(list(q_values[(1,1,1,1,1)][(0,0)].values()))
+
+            result["AGENT_Q_VALUES"] = agent_q_values
+            result["COMBINATION"] = str(list(self.transfer_agents.keys()))
+            result["NUMBER_OF_AGENTS"] = str(len(list(self.transfer_agents.keys())))
+            result["Q_VALUE"] = self.q_evaluate[(1,1,1,1,1)][(0,0)]
+            total_evaluation[agent_number] = result
 
 
-            for main_direction in AGENTS:
-                half = round((1 - main_direction)/2,2)
-                new_dynamic = (main_direction,half,half)
-                game_map.resetMap()
+        game_map.TRAINING = False
 
-                game_map.TRAINING = True
-                game_map.HOMOGEN_DYNAMIC = new_dynamic
+        self.learn_environment(game_map)
+        best_score = self.field_dict[(1,1,1,1,1)][(0,0)]
+        to_save = {}
+        to_save["AGENT_Q_VALUES"] = {"Optimal" : "Optimal"}
+        to_save["Q_VALUE"] = best_score
+        to_save["COMBINATION"] = ["Optimal"]
+        to_save["NUMBER_OF_AGENTS"] = str(len(list(self.transfer_agents.keys())))
+        total_evaluation[len(AGENTS) +1] = to_save
 
-                self.learn_environment(game_map)
+        self.save_result(total_evaluation)
 
-            self.transfer_agents[main_direction] = copy.deepcopy(self.q_field_dict)
 
 
 
     def evaluate_GPI(self, game_map):
         ### train agents
-        AGENTS = [0.4,0.6,0.8,0.9]
-        #AGENTS = [0.6,0.8]
+        #AGENTS = [0.4,0.6,0.8,0.9]
+        AGENTS = [0.6,0.8]
         self.transfer_agents = {}
         for main_direction in AGENTS:
             half = round((1 - main_direction)/2,2)
@@ -420,6 +498,8 @@ class TransferAgent():
             for combination in list(comb.combinations(agent_list, number_of_agents)):
                 posible_combination.append(combination)
         
+        posible_combination.append([-1])
+
         for combination in posible_combination:
             list_of_included_agents = list(combination)
             # min_dynamic = 0.01
@@ -428,15 +508,27 @@ class TransferAgent():
             max_dynamic = 1
             evaluation_results = {}
             self.current_transfer_agents = {}
-            for direction in np.arange(min_dynamic,max_dynamic, 0.01):
+            for direction in np.arange(min_dynamic,max_dynamic, 0.02):
                 
                 main_direction = round(direction,2)
-                if main_direction * 100 % 2 != 0:
-                    continue
                 print("COMBINATION", list_of_included_agents, " main direction", direction)
                 half = round((1 - main_direction)/2,2)
                 map_dynamic = (main_direction,half,half)
 
+                if -1 in combination:
+                    game_map.HOMOGEN_DYNAMIC = map_dynamic
+                    game_map.TRAINING = True
+                    self.learn_environment(game_map)
+                    one_map_dynamic_result = {}
+                    agent_q_values = {}
+                    for agent, q_values in self.current_transfer_agents.items():
+                        agent_q_values[agent] = np.max(list(q_values[(1,1,1,1,1)][(0,0)].values()))
+
+                    one_map_dynamic_result["AGENT_Q_VALUES"] = agent_q_values
+                    one_map_dynamic_result["COMBINATION"] = str(list_of_included_agents)
+                    one_map_dynamic_result["Q_VALUE"] = self.field_dict[(1,1,1,1,1)][(0,0)]
+                    evaluation_results[map_dynamic] = one_map_dynamic_result
+                    continue
 
 
                 for agent in list_of_included_agents:
@@ -483,7 +575,154 @@ class TransferAgent():
                                 
                                 if max_value > best_agent_value:
                                     best_agent_value = max_value
-                                    #best_agent_move = max_action
+                                    best_agent_move = max_action
+                                    best_agent_name = agent
+                            
+                            
+                            # q_value = self.transfer_agents[best_agent_name]
+                            # max_value = float("-inf")
+                            # max_action = Move.DOWN
+                            # for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                            #     value_for_action = q_value[game_state][field_position][action]
+                            #     if value_for_action > max_value:
+                            #         max_value = value_for_action
+                            #         max_action = action
+
+
+
+                            new_value = self.calculate_q_evaluation_value(best_agent_move,field_position,game_map,game_state)
+                            self.q_evaluate[game_state][field_position] = new_value
+                            delta += np.abs(old_value - new_value)
+                    
+                    print("delta: ", delta)
+                    print("round", j)
+                    j +=1
+                    if delta < 1e-3 or j>ITERATION:##TO CHANGE
+                        break
+
+                one_map_dynamic_result = {}
+                agent_q_values = {}
+                for agent, q_values in self.current_transfer_agents.items():
+                    agent_q_values[agent] = np.max(list(q_values[(1,1,1,1,1)][(0,0)].values()))
+
+                one_map_dynamic_result["AGENT_Q_VALUES"] = agent_q_values
+                one_map_dynamic_result["COMBINATION"] = str(list_of_included_agents)
+                one_map_dynamic_result["Q_VALUE"] = self.q_evaluate[(1,1,1,1,1)][(0,0)]
+                evaluation_results[map_dynamic] = one_map_dynamic_result
+            
+            combination_result[value_in_dictionary] = evaluation_results
+            value_in_dictionary +=1
+
+        self.save_combination_evaluation_result(combination_result)
+        self.evaluation_score = combination_result
+
+
+
+    def evaluate_GPI1(self, game_map):
+        ### train agents
+        #AGENTS = [0.4,0.6,0.8,0.9]
+        AGENTS = [0.6,0.8]
+        self.transfer_agents = {}
+        for main_direction in AGENTS:
+            half = round((1 - main_direction)/2,2)
+            new_dynamic = (main_direction,half,half)
+            game_map.resetMap()
+
+            game_map.TRAINING = True
+            game_map.HOMOGEN_DYNAMIC = new_dynamic
+
+            self.learn_environment(game_map)
+
+            self.transfer_agents[main_direction] = copy.deepcopy(self.q_field_dict)
+
+        ### evaluate combinations of agents
+        
+        combination_result = {}
+        value_in_dictionary = 0
+        posible_combination = []
+        agent_list = list(self.transfer_agents.keys())
+        for number_of_agents in range(1,len(agent_list)+1):
+            for combination in list(comb.combinations(agent_list, number_of_agents)):
+                posible_combination.append(combination)
+        
+        posible_combination.append([-1])
+
+        for combination in posible_combination:
+            list_of_included_agents = list(combination)
+            # min_dynamic = 0.01
+            # max_dynamic = 1
+            min_dynamic = 0.2
+            max_dynamic = 1
+            evaluation_results = {}
+            self.current_transfer_agents = {}
+            for direction in np.arange(min_dynamic,max_dynamic, 0.02):
+                
+                main_direction = round(direction,2)
+                print("COMBINATION", list_of_included_agents, " main direction", direction)
+                half = round((1 - main_direction)/2,2)
+                map_dynamic = (main_direction,half,half)
+
+                if -1 in combination:
+                    game_map.HOMOGEN_DYNAMIC = map_dynamic
+                    game_map.TRAINING = True
+                    self.learn_environment(game_map)
+                    one_map_dynamic_result = {}
+                    agent_q_values = {}
+                    for agent, q_values in self.current_transfer_agents.items():
+                        agent_q_values[agent] = np.max(list(q_values[(1,1,1,1,1)][(0,0)].values()))
+
+                    one_map_dynamic_result["AGENT_Q_VALUES"] = agent_q_values
+                    one_map_dynamic_result["COMBINATION"] = str(list_of_included_agents)
+                    one_map_dynamic_result["Q_VALUE"] = self.field_dict[(1,1,1,1,1)][(0,0)]
+                    evaluation_results[map_dynamic] = one_map_dynamic_result
+                    continue
+
+
+                for agent in list_of_included_agents:
+
+                    game_map.HOMOGEN_DYNAMIC = map_dynamic
+                    game_map.TRAINING = True
+                    self.q_field_dict = self.transfer_agents[agent]
+                    
+                    self.policy_q_evaluation_to_environment(game_map)
+
+                    self.current_transfer_agents[agent] = copy.deepcopy(self.q_function_to_environment)
+
+
+
+                CURRENT_DYNAMIC = ()
+                BEST_AGENT_DYNAMIC = ()
+                BEST_AGENT_NAME = ()
+                DIFFERENCE_VALUE = ()
+
+
+                j = 0
+                while True:
+                    delta = 0.0
+                    for game_state, position_values in self.q_evaluate.items():
+                        for field_position, _ in position_values.items():
+                            #if game_state == (1,0,0,1,0):
+                            #    print("")
+                            if game_map.field_dict[field_position].field_sort == FieldSort.WALL:
+                                continue
+                            old_value = self.q_evaluate[game_state][field_position] 
+                          
+                            best_agent_value = float("-inf")
+                            #best_agent_move = Move.DOWN
+                            best_agent_name = ""
+                            for agent in list(self.current_transfer_agents.keys()):
+                                q_value = self.current_transfer_agents[agent]
+                                max_value = float("-inf")
+                                max_action = Move.DOWN
+                                for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                                    value_for_action = q_value[game_state][field_position][action]
+                                    if value_for_action > max_value:
+                                        max_value = value_for_action
+                                        max_action = action
+                                
+                                if max_value > best_agent_value:
+                                    best_agent_value = max_value
+                                    best_agent_move = max_action
                                     best_agent_name = agent
                             
                             
@@ -523,6 +762,8 @@ class TransferAgent():
 
         self.save_combination_evaluation_result(combination_result)
         self.evaluation_score = combination_result
+
+
 
 
     def policy_q_evaluation_to_environment(self,game_map):

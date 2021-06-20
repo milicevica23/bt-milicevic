@@ -8,11 +8,10 @@ from environments.agents.move import Move
 
 from config import ICONS_PATH,MAP_FIELD_PATH,MAP_REWARD_PATH,DYNAMIC_PATH,USE_DYNAMIC,USE_HOMOGEN_DYNAMIC
 import re
+import random 
 
 class GameMap:
     
-
-
     def __init__(self, map_field_sort,map_size):
         np.random.seed(4)
         self.field_dict = {}
@@ -40,6 +39,9 @@ class GameMap:
         self.load_dynamics()
         self.HOMOGEN_DYNAMIC = (-1,-1,-1)
         self.TRAINING = True
+        self.RANDOM_DYNAMIC = False
+        self.current_field_dynamics = {}
+
 
     def load_dynamics(self):
         path = DYNAMIC_PATH
@@ -58,7 +60,10 @@ class GameMap:
         if USE_DYNAMIC:
             #if USE_HOMOGEN_DYNAMIC:
             if self.TRAINING:
-                return self.HOMOGEN_DYNAMIC
+                if self.RANDOM_DYNAMIC:
+                    return self.current_field_dynamics[field_position]
+                else:
+                    return self.HOMOGEN_DYNAMIC
             else:
                 return self.field_dynamics[field_position]
         else:
@@ -171,29 +176,33 @@ class GameMap:
                 if self.field_dict[(x,y)].field_reward != FieldReward.NONE and self.field_dict[(x,y)].field_reward != FieldReward.WIN:
                     self.reward_state.append((x,y,1)) 
 
+
+    def generate_dynamics(self):
+        map_size = (5,5)
+        #path = "/home/aleks/tmp/dynamics.json"
+        min_dynamic = 0.01
+        max_dynamic = 0.99
+        field_dynamics = {}
+        x,y = map_size
+        for i in range(0,x):
+            for j in range(0,y):
+                while True:
+                    main_direction = round(random.uniform(min_dynamic, max_dynamic),2)
+                    #main_direction = round(min_dynamic + random.random(max_dynamic-min_dynamic),2)
+                    if main_direction * 100 % 2 == 0:
+                        break
+                half = round((1 - main_direction)/2,2)
+                field_dynamics[(i,j)] = (main_direction,half,half) 
+                
+        #dict_to_save = {}
+        #for field_position, dynamic in field_dynamics.items():
+        #    dict_to_save[str(field_position)] = dynamic
+
+        #with open(path, 'w') as outfile:
+        #    json.dump(json.dumps(dict_to_save), outfile)
+        #print(field_dynamics)
+        self.current_field_dynamics = field_dynamics
+
+
 def from_string_to_tuple(tuple_string):
     return tuple([int(re.findall(r'\d+', element)[0]) for element in tuple_string.split(",")])
-
-def generate_dynamics(map_size):
-    path = "/home/aleks/tmp/dynamics.json"
-    min_dynamic = 0.4
-    max_dynamic = 0.96
-    field_dynamics = {}
-    x,y = map_size
-    for i in range(0,x):
-        for j in range(0,y):
-            while True:
-                main_direction = round(random.uniform(min_dynamic, max_dynamic),2)
-                #main_direction = round(min_dynamic + random.random(max_dynamic-min_dynamic),2)
-                if main_direction * 100 % 2 == 0:
-                    break
-            half = round((1 - main_direction)/2,2)
-            field_dynamics[(i,j)] = (main_direction,half,half) 
-            
-    dict_to_save = {}
-    for field_position, dynamic in field_dynamics.items():
-        dict_to_save[str(field_position)] = dynamic
-
-    with open(path, 'w') as outfile:
-        json.dump(json.dumps(dict_to_save), outfile)
-    print(field_dynamics)
