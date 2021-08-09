@@ -50,8 +50,19 @@ This project implements a grid world environment with posabillity to easily exch
     In experiment mode we want to leverage 
 
 
-## Environment setup
-All requirements are listed in requirements.txt 
+## Environment requirements
+You need python and following libraries
+
+    - pygame
+    - numpy
+    - matplotlib
+
+All requirements are listed in requirements.txt
+If you have python installed you can navigate to requrements.txt and run command:
+
+```
+$ pip install -r requrements.txt
+```
 ## How to start and configure the programm in interactive mode
     1. Change BASE_PATH in config.py to point to policy_transfer folder on your mashine 
     2. Navigate to the main.py and run:    
@@ -162,7 +173,7 @@ def evaluate_KL(self, game_map):
     .
     .
 ```
-First we prepare environment for the agent. Than we call function learn_environment and with value iteration algorithm we compute value function. At the end of the learn_environment function we transfer information from value function to q function. 
+First we prepare environment for the agent. Than we call function learn_environment and with value iteration algorithm we compute value function. At the end of the learn_environment function we transfer information from value function to q function. We have this q values in self.q_field_dict which we than save to the transfer agent dictionary. 
 
 At the end we have in dictionary transfer_agents q values from two agents which we can than combine and evaluate.
 
