@@ -1,0 +1,1115 @@
+import pygame
+import os
+from .move import Move
+import numpy as np
+import math
+from config import ICONS_PATH,AGENT_PATH,EXPERIMENT_RESULT_PATH
+import logging
+import json 
+from ..gameEnvironment.field.fieldSort import FieldSort 
+from ..gameEnvironment.field.fieldReward import FieldReward
+import re
+import json
+import copy
+import itertools as comb
+from datetime import datetime
+
+icons_path = r"{}".format(ICONS_PATH)
+
+playerimg = pygame.image.load(os.path.join(ICONS_PATH,"robotics.png"))
+
+endcastleimg = pygame.image.load(os.path.join(icons_path,"castle.png"))
+grassimg = pygame.image.load(os.path.join(icons_path,"grass.png"))
+iceroadimg = pygame.image.load(os.path.join(icons_path,"iceroad1.png"))
+sumpfimg = pygame.image.load(os.path.join(icons_path,"swamp.png"))
+bahnimg = pygame.image.load(os.path.join(icons_path,"road2.png"))
+
+lefticon = pygame.image.load(os.path.join(icons_path,"left5.png"))
+righticon = pygame.image.load(os.path.join(icons_path,"right5.png"))
+upicon = pygame.image.load(os.path.join(icons_path,"up5.png"))
+downicon = pygame.image.load(os.path.join(icons_path,"down5.png"))
+
+AGENT_X = 251
+AGENT_Y = 45
+
+ITERATION = 300
+
+
+class TransferAgent():
+
+    def __init__(self,map_size,reward_vector):
+        self.is_q_value = True
+        self.gamma = 0.9999
+        self.move_number = 0
+        self.position = (0,0)
+        self.game_field_size = map_size
+        self.reward_vector = reward_vector
+
+        field_value_init = [[0 for el in range(len(reward_vector))] for it in range(2**len(reward_vector))]
+        for i in range(len(reward_vector)):
+            flag = False
+            count = 0
+            step = 2**(len(reward_vector)-i-1)
+            for row in range(2**len(reward_vector)):        
+                if count % step == 0:
+                    flag = not flag
+                if flag:
+                    field_value_init[row][i] = 1 
+                count +=1
+
+        self.field_dict = {}
+        self.q_field_dict = {}
+
+        for combination in field_value_init:
+            v_position_dict = {}
+            q_position_dict = {}
+            for x_index in range(map_size[0]):
+                for y_index in range(map_size[1]):
+                    v_position_dict[(x_index,y_index)] = 0
+                    q_dict = {}
+                    q_dict[Move.UP] = 0
+                    q_dict[Move.DOWN] = 0
+                    q_dict[Move.LEFT] = 0
+                    q_dict[Move.RIGHT] = 0
+                    q_position_dict[(x_index,y_index)] = q_dict
+            
+            self.field_dict[tuple(combination)] = v_position_dict
+            self.q_field_dict[tuple(combination)] = q_position_dict
+
+
+        self.value_function_evaluate = copy.deepcopy(self.field_dict)
+        self.q_function_evaluate = copy.deepcopy(self.field_dict)
+
+    def chooseRandomMove(self, action, probabilities = [0.8, 0.1, 0.1]):
+        if action == Move.UP:
+            return np.random.choice([Move.UP, Move.LEFT, Move.RIGHT], p=probabilities)
+        if action == Move.DOWN:
+            return np.random.choice([Move.DOWN, Move.LEFT, Move.RIGHT], p=probabilities)
+        if action == Move.LEFT:
+            return np.random.choice([Move.LEFT, Move.UP, Move.DOWN], p=probabilities)
+        if action == Move.RIGHT:
+            return np.random.choice([Move.RIGHT,Move.UP, Move.DOWN], p=probabilities)
+    
+    def moveAgent(self, move : Move):
+        self.position = (self.position[0] + move.value[0],self.position[1] + move.value[1])
+   
+    def calculate_cullbac_leibler(self,p,q):
+        value_sum = 0
+        for i in range(len(p)):
+            value_sum += p[i] * np.log(p[i]/q[i])
+        return value_sum
+
+    def reset_agent(self):
+        self.position = (0,0)
+        self.move_number = 0
+
+    def getMove(self,game_map):
+        self.move_number+=1
+        if self.is_q_value:
+            return self.getQMove(game_map)
+        else:
+            return self.getVMove(game_map)
+
+    def getVMove(self,game_map):
+        max_value = float("-inf")
+        max_move = Move.DOWN
+        for move in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+            if game_map.is_move_allowed(self.position,move):
+                new_position = (self.position[0] + move.value[0],self.position[1] + move.value[1]) 
+                value = self.field_dict[game_map.get_reward_vector()][new_position]
+                if value > max_value:
+                    max_move = move
+                    max_value = value
+            
+        field_sort_probabilities = game_map.get_field_dynamic(self.position)
+        max_move = self.chooseRandomMove(max_move,[field_sort_probabilities[0],field_sort_probabilities[1],field_sort_probabilities[2]])
+        return max_move
+
+    def getQMove(self,game_map):
+        max_value = float("-inf")
+        max_move = Move.DOWN
+        for move,value in self.q_field_dict[game_map.get_reward_vector()][self.position].items():
+            if value > max_value:
+                max_move = move
+                max_value = value
+            
+        field_sort_probabilities = game_map.get_field_dynamic(self.position)
+        max_move = self.chooseRandomMove(max_move,[field_sort_probabilities[0],field_sort_probabilities[1],field_sort_probabilities[2]])
+        return max_move
+
+
+################ LEARNING A NEW ENVIRONMENT ################
+
+    def learn_environment(self,game_map):
+        i = 0
+        while True:
+            delta = 0.0
+            for game_state, position_values in self.field_dict.items():
+                for field_position, value in position_values.items():
+                    if game_map.field_dict[field_position].field_sort == FieldSort.WALL:
+                        continue
+                    old_value = self.field_dict[game_state][field_position]
+                    max_value = float("-inf")
+                    for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                        value_for_action = self.calculate_field_value(action,field_position,game_map,game_state)
+                        if value_for_action > max_value:
+                            max_value = value_for_action
+                    self.field_dict[game_state][field_position] = max_value
+                    delta += np.abs(old_value - max_value)
+            
+            print(delta)
+            i +=1
+            if delta < 1e-3 or i>ITERATION:##TO CHANGE
+               break 
+
+        for game_state, position_values in self.q_field_dict.items():
+            for field_position, q_dict in position_values.items():
+                for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                    if game_map.field_dict[field_position].field_sort == FieldSort.WALL:
+                        continue
+                    q_dict[action] = self.calculate_q_field_value(action, field_position,game_map,game_state)
+            
+               
+     
+    def calculate_field_value(self,action,field_position,game_map,game_state):
+        field_sort_probabilities = game_map.get_field_dynamic(field_position)
+        
+        action_maping = {
+            Move.UP : {Move.UP : field_sort_probabilities[0], Move.LEFT: field_sort_probabilities[1], Move.RIGHT:field_sort_probabilities[2]},
+            Move.DOWN : {Move.DOWN : field_sort_probabilities[0], Move.LEFT: field_sort_probabilities[1], Move.RIGHT:field_sort_probabilities[2]},
+            Move.LEFT : {Move.LEFT : field_sort_probabilities[0], Move.UP: field_sort_probabilities[1], Move.DOWN:field_sort_probabilities[2]},
+            Move.RIGHT : {Move.RIGHT : field_sort_probabilities[0], Move.UP: field_sort_probabilities[1], Move.DOWN:field_sort_probabilities[2]}
+        }
+
+        
+        if game_map.field_dict[field_position].field_sort == FieldSort.END:
+            return game_map.take_reward_while_learning(game_state,field_position)
+
+        if game_map.is_there_reward(game_state,field_position):
+            max_value = float("-inf")
+            reward = 0
+            for cur_game_state, position_values in self.field_dict.items():
+                if game_map.is_there_not_reward(cur_game_state,field_position,game_state):
+                    value = position_values[field_position]
+                    if value > max_value:
+                        max_value = value
+                        reward = game_map.take_reward_while_learning(game_state,field_position)
+            return max_value + reward
+        
+        value_sum = 0.0
+        for direction, probabilities in action_maping[action].items():
+            if game_map.is_move_allowed(field_position,direction):
+                new_position = (field_position[0] + direction.value[0],field_position[1] + direction.value[1])
+                if game_map.field_dict[field_position].field_sort == FieldSort.END:
+                    value_sum += probabilities * FieldReward.NONE.value
+                else:
+                    value_sum += probabilities * (FieldReward.NONE.value + self.gamma * self.field_dict[game_state][new_position])
+            else:
+                if game_map.field_dict[field_position].field_sort == FieldSort.END:
+                    value_sum += probabilities * FieldReward.NONE.value
+                else:
+                    value_sum += probabilities * (FieldReward.NONE.value + self.gamma * self.field_dict[game_state][field_position])
+        return value_sum
+        
+    def calculate_q_field_value(self,action,field_position,game_map,game_state):
+        field_sort_probabilities = game_map.get_field_dynamic(field_position)
+        
+        action_maping = {
+            Move.UP : {Move.UP : field_sort_probabilities[0], Move.LEFT: field_sort_probabilities[1], Move.RIGHT:field_sort_probabilities[2]},
+            Move.DOWN : {Move.DOWN : field_sort_probabilities[0], Move.LEFT: field_sort_probabilities[1], Move.RIGHT:field_sort_probabilities[2]},
+            Move.LEFT : {Move.LEFT : field_sort_probabilities[0], Move.UP: field_sort_probabilities[1], Move.DOWN:field_sort_probabilities[2]},
+            Move.RIGHT : {Move.RIGHT : field_sort_probabilities[0], Move.UP: field_sort_probabilities[1], Move.DOWN:field_sort_probabilities[2]}
+        }
+
+        if game_map.field_dict[field_position].field_sort == FieldSort.END:
+            return game_map.take_reward_while_learning(game_state,field_position)
+
+
+        if game_map.is_there_reward(game_state,field_position):
+            max_value = float("-inf")
+            reward = 0
+            for cur_game_state, position_values in self.field_dict.items():
+                if game_map.is_there_not_reward(cur_game_state,field_position,game_state):
+                    value = position_values[field_position]
+                    if value > max_value:
+                        max_value = value
+                        reward = game_map.take_reward_while_learning(game_state,field_position)
+            return max_value + reward
+
+        value_sum = 0.0
+        for direction, probabilities in action_maping[action].items():
+            if game_map.is_move_allowed(field_position,direction):
+                new_position = (field_position[0] + direction.value[0],field_position[1] + direction.value[1])
+                if game_map.field_dict[field_position].field_sort == FieldSort.END:
+                    value_sum += probabilities * game_map.take_reward_while_learning(game_state,field_position)
+                else:
+                    value_sum += probabilities * (FieldReward.NONE.value + self.gamma * self.field_dict[game_state][new_position])
+            else:
+                if game_map.field_dict[field_position].field_sort == FieldSort.END:
+                    value_sum += probabilities * game_map.take_reward_while_learning(game_state,field_position)
+                else:
+                    value_sum += probabilities * (FieldReward.NONE.value + self.gamma * self.field_dict[game_state][field_position]) 
+        return value_sum
+
+####################  EVALUATION  ############################
+
+    def policy_v_evaluation(self,game_map):
+        while True:
+            delta = 0.0
+            for game_state, position_values in self.value_function_evaluate.items():
+                for field_position, value in position_values.items():
+                    if game_map.field_dict[field_position].field_sort == FieldSort.WALL:
+                        continue
+                    old_value = self.value_function_evaluate[game_state][field_position]
+                    max_value = float("-inf")
+                    max_action = Move.DOWN
+                    for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                        if game_map.is_move_allowed(field_position,action):
+                            new_position = (field_position[0] + action.value[0],field_position[1] + action.value[1])
+                            value_for_action = self.field_dict[game_state][new_position]
+                            if value_for_action > max_value:
+                                max_value = value_for_action
+                                max_action = action
+
+                    new_value = self.calculate_v_evaluation_value(max_action,field_position,game_map,game_state)
+
+                    
+                    self.value_function_evaluate[game_state][field_position] = new_value
+                    delta += np.abs(old_value - new_value)
+            
+            print(delta)
+            if delta < 1e-3:
+               break
+    
+    def calculate_v_evaluation_value(self,action,field_position,game_map,game_state):
+        field_sort_probabilities = game_map.get_field_dynamic(field_position)
+        
+        action_maping = {
+            Move.UP : {Move.UP : field_sort_probabilities[0], Move.LEFT: field_sort_probabilities[1], Move.RIGHT:field_sort_probabilities[2]},
+            Move.DOWN : {Move.DOWN : field_sort_probabilities[0], Move.LEFT: field_sort_probabilities[1], Move.RIGHT:field_sort_probabilities[2]},
+            Move.LEFT : {Move.LEFT : field_sort_probabilities[0], Move.UP: field_sort_probabilities[1], Move.DOWN:field_sort_probabilities[2]},
+            Move.RIGHT : {Move.RIGHT : field_sort_probabilities[0], Move.UP: field_sort_probabilities[1], Move.DOWN:field_sort_probabilities[2]}
+        }
+
+        if game_map.field_dict[field_position].field_sort == FieldSort.END:
+            return game_map.take_reward_while_learning(game_state,field_position)
+
+        if game_map.is_there_reward(game_state,field_position):
+            max_value = float("-inf")
+            reward = 0
+            for cur_game_state, position_values in self.value_function_evaluate.items():
+                if game_map.is_there_not_reward(cur_game_state,field_position,game_state):
+                    value = position_values[field_position]
+                    if value > max_value:
+                        max_value = value
+                        reward = game_map.take_reward_while_learning(game_state,field_position)
+            return max_value + reward
+
+        value_sum = 0.0
+        for direction, probabilities in action_maping[action].items():
+            if game_map.is_move_allowed(field_position,direction):
+                new_position = (field_position[0] + direction.value[0],field_position[1] + direction.value[1])
+                if game_map.field_dict[field_position].field_sort == FieldSort.END:
+                    value_sum += probabilities * game_map.take_reward_while_learning(game_state,field_position)
+                else:
+                    value_sum += probabilities * (FieldReward.NONE.value + self.gamma * self.value_function_evaluate[game_state][new_position])
+            else:
+                if game_map.field_dict[field_position].field_sort == FieldSort.END:
+                    value_sum += probabilities * game_map.take_reward_while_learning(game_state,field_position)
+                else:
+                    value_sum += probabilities * (FieldReward.NONE.value + self.gamma * self.value_function_evaluate[game_state][field_position]) 
+        return value_sum
+
+    def policy_q_evaluation(self,game_map):
+        while True:
+            delta = 0.0
+            for game_state, position_values in self.q_function_evaluate.items():
+                for field_position, value in position_values.items():
+                    if game_map.field_dict[field_position].field_sort == FieldSort.WALL:
+                        continue
+                    old_value = self.q_function_evaluate[game_state][field_position] 
+                    max_value = float("-inf")
+                    max_action = Move.DOWN
+                    for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                        value_for_action = self.q_field_dict[game_state][field_position][action]
+                        if value_for_action > max_value:
+                            max_value = value_for_action
+                            max_action = action
+
+                    new_value = self.calculate_q_evaluation_value(max_action,field_position,game_map,game_state)     
+                    self.q_function_evaluate[game_state][field_position] = new_value
+                    delta += np.abs(old_value - new_value)
+            
+            print(delta)
+            if delta < 1e-6:
+               break
+
+    def calculate_q_evaluation_value(self,action,field_position,game_map,game_state):
+        field_sort_probabilities = game_map.get_field_dynamic(field_position)
+        
+        action_maping = {
+            Move.UP : {Move.UP : field_sort_probabilities[0], Move.LEFT: field_sort_probabilities[1], Move.RIGHT:field_sort_probabilities[2]},
+            Move.DOWN : {Move.DOWN : field_sort_probabilities[0], Move.LEFT: field_sort_probabilities[1], Move.RIGHT:field_sort_probabilities[2]},
+            Move.LEFT : {Move.LEFT : field_sort_probabilities[0], Move.UP: field_sort_probabilities[1], Move.DOWN:field_sort_probabilities[2]},
+            Move.RIGHT : {Move.RIGHT : field_sort_probabilities[0], Move.UP: field_sort_probabilities[1], Move.DOWN:field_sort_probabilities[2]}
+        }
+
+        if game_map.field_dict[field_position].field_sort == FieldSort.END:
+            return game_map.take_reward_while_learning(game_state,field_position)
+
+        if game_map.is_there_reward(game_state,field_position):
+            max_value = float("-inf")
+            reward = 0
+            for cur_game_state, position_values in self.q_function_evaluate.items():
+                if game_map.is_there_not_reward(cur_game_state,field_position,game_state):
+                    value = position_values[field_position]
+                    if value > max_value:
+                        max_value = value
+                        reward = game_map.take_reward_while_learning(game_state,field_position)
+            return max_value + reward
+
+        value_sum = 0.0
+        for direction, probabilities in action_maping[action].items():
+            if game_map.is_move_allowed(field_position,direction):
+                new_position = (field_position[0] + direction.value[0],field_position[1] + direction.value[1])
+                if game_map.field_dict[field_position].field_sort == FieldSort.END:
+                    value_sum += probabilities * game_map.take_reward_while_learning(game_state,field_position)
+                else:
+                    value_sum += probabilities * (FieldReward.NONE.value + self.gamma * self.q_function_evaluate[game_state][new_position])
+            else:
+                if game_map.field_dict[field_position].field_sort == FieldSort.END:
+                    value_sum += probabilities * game_map.take_reward_while_learning(game_state,field_position)
+                else:
+                    value_sum += probabilities * (FieldReward.NONE.value + self.gamma * self.q_function_evaluate[game_state][field_position]) 
+        return value_sum
+
+
+##############################EXPERIMENTS#########################
+
+    def evaluate_GPI(self, game_map):
+        ### train agents
+        AGENTS = [0.6,0.8]
+        self.transfer_agents = {}
+        for main_direction in AGENTS:
+            half = round((1 - main_direction)/2,2)
+            new_dynamic = (main_direction,half,half)
+            game_map.resetMap()
+
+            game_map.USE_DYNAMIC = True
+            game_map.TRAINING = True
+            game_map.RANDOM_DYNAMIC = False
+            game_map.HOMOGEN_DYNAMIC = new_dynamic
+
+            self.learn_environment(game_map)
+
+            self.transfer_agents[main_direction] = copy.deepcopy(self.q_field_dict)
+
+        ### find all possible combinations of agents
+        
+        posible_combination = []
+        agent_list = list(self.transfer_agents.keys())
+        for number_of_agents in range(1,len(agent_list)+1):
+            for combination in list(comb.combinations(agent_list, number_of_agents)):
+                posible_combination.append(combination)
+        
+        #posible_combination.append([-1]) #add for optimal agent
+
+        #prepare output        
+        result_csv = []
+
+        for combination in posible_combination:
+            #extract current agents
+            list_of_included_agents = list(combination)
+            self.current_transfer_agents = {}
+            for agent in self.transfer_agents.keys():
+                if agent in list_of_included_agents:
+                    self.current_transfer_agents[agent] = copy.deepcopy(self.transfer_agents[agent])
+
+
+            min_dynamic = 0.02
+            max_dynamic = 1
+            for direction in np.arange(min_dynamic,max_dynamic, 0.02):
+                print("COMBINATION", list_of_included_agents, " main direction", direction)
+
+                main_direction = round(direction,2)
+                half = round((1 - main_direction)/2,2)
+                map_dynamic = (main_direction,half,half)
+
+                if -1 in combination: 
+                    game_map.USE_DYNAMIC = True
+                    game_map.HOMOGEN_DYNAMIC = map_dynamic
+                    game_map.TRAINING = True
+                    game_map.RANDOM_DYNAMIC = False
+                    
+                    self.learn_environment(game_map)
+                    
+                    agent_combination =  str(list_of_included_agents)
+                    expected_reward = self.field_dict[self.reward_vector][(0,0)]
+                    result_csv.append([agent_combination,main_direction,expected_reward]) 
+
+                    continue
+
+                game_map.USE_DYNAMIC = True
+                game_map.HOMOGEN_DYNAMIC = map_dynamic
+                game_map.TRAINING = True
+                game_map.RANDOM_DYNAMIC = False
+
+                j = 0
+                while True:
+                    delta = 0.0
+                    for game_state, position_values in self.q_function_evaluate.items():
+                        for field_position, _ in position_values.items():
+                            if game_map.field_dict[field_position].field_sort == FieldSort.WALL:
+                                continue
+                            old_value = self.q_function_evaluate[game_state][field_position] 
+                          
+                            best_agent_value = float("-inf")
+                            best_agent_move = Move.DOWN
+                            for agent in list(self.current_transfer_agents.keys()):
+                                q_value = self.current_transfer_agents[agent]
+                                max_value = float("-inf")
+                                max_action = Move.DOWN
+                                for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                                    value_for_action = q_value[game_state][field_position][action]
+                                    if value_for_action > max_value:
+                                        max_value = value_for_action
+                                        max_action = action
+                                
+                                if max_value > best_agent_value:
+                                    best_agent_value = max_value
+                                    best_agent_move = max_action
+        
+
+                            new_value = self.calculate_q_evaluation_value(best_agent_move,field_position,game_map,game_state)
+                            self.q_function_evaluate[game_state][field_position] = new_value
+                            delta += np.abs(old_value - new_value)
+                    
+                    print("delta: ", delta)
+                    print("round", j)
+                    j +=1
+                    if delta < 1e-3 or j>ITERATION:##TO CHANGE
+                        break
+
+                agent_combination =  str(list_of_included_agents)
+                expected_reward = self.q_function_evaluate[self.reward_vector][(0,0)]
+                result_csv.append([agent_combination,main_direction,expected_reward])
+
+        self.save_csv_result(result_csv, '%s; %s; %s')
+
+    def evaluate_KL(self, game_map):
+        ### train agents
+        AGENTS = [0.6,0.8]
+        self.transfer_agents = {}
+        for main_direction in AGENTS:
+            half = round((1 - main_direction)/2,2)
+            new_dynamic = (main_direction,half,half)
+            game_map.resetMap()
+
+            game_map.USE_DYNAMIC = True
+            game_map.TRAINING = True
+            game_map.RANDOM_DYNAMIC = False
+            game_map.HOMOGEN_DYNAMIC = new_dynamic
+
+            self.learn_environment(game_map)
+
+            self.transfer_agents[main_direction] = copy.deepcopy(self.q_field_dict)
+
+        ### find all possible combinations of agents
+        
+        posible_combination = []
+        agent_list = list(self.transfer_agents.keys())
+        for number_of_agents in range(1,len(agent_list)+1):
+            for combination in list(comb.combinations(agent_list, number_of_agents)):
+                posible_combination.append(combination)
+        
+        #posible_combination.append([-1]) #add for optimal agent
+
+        #prepare output        
+        result_csv = []
+
+        for combination in posible_combination:
+            #extract current agents
+            list_of_included_agents = list(combination)
+            self.current_transfer_agents = {}
+            for agent in self.transfer_agents.keys():
+                if agent in list_of_included_agents:
+                    self.current_transfer_agents[agent] = copy.deepcopy(self.transfer_agents[agent])
+
+
+            min_dynamic = 0.02
+            max_dynamic = 1
+            for direction in np.arange(min_dynamic,max_dynamic, 0.02):
+                print("COMBINATION", list_of_included_agents, " main direction", direction)
+
+                main_direction = round(direction,2)
+                half = round((1 - main_direction)/2,2)
+                map_dynamic = (main_direction,half,half)
+
+                if -1 in combination: 
+                    game_map.USE_DYNAMIC = True
+                    game_map.TRAINING = True
+                    game_map.RANDOM_DYNAMIC = False
+                    game_map.HOMOGEN_DYNAMIC = map_dynamic
+
+
+                    self.learn_environment(game_map)
+                    
+                    agent_combination =  str(list_of_included_agents)
+                    expected_reward = self.field_dict[self.reward_vector][(0,0)]
+                    result_csv.append([agent_combination,main_direction,expected_reward]) 
+
+                    continue
+
+                
+                
+                game_map.USE_DYNAMIC = True
+                game_map.TRAINING = True
+                game_map.RANDOM_DYNAMIC = False
+                game_map.HOMOGEN_DYNAMIC = map_dynamic
+
+                j = 0
+                while True:
+                    delta = 0.0
+                    for game_state, position_values in self.q_function_evaluate.items():
+                        for field_position, _ in position_values.items():
+                            if game_map.field_dict[field_position].field_sort == FieldSort.WALL:
+                                continue
+                            old_value = self.q_function_evaluate[game_state][field_position] 
+                          
+                            min_kl_difference = float("inf")
+                            the_most_similar_agent = 0
+                            for agent in list(self.current_transfer_agents.keys()):
+                                agent_main_direction = agent
+                                half = round((1 - agent_main_direction)/2,2)
+                                agent_dynamic = (agent_main_direction,half,half)
+                                kl_difference = self.calculate_cullbac_leibler(map_dynamic,agent_dynamic)
+                                if kl_difference < min_kl_difference:
+                                    min_kl_difference = kl_difference
+                                    the_most_similar_agent = agent
+                            
+                            q_value = self.current_transfer_agents[the_most_similar_agent]
+                            max_value = float("-inf")
+                            max_action = Move.DOWN
+                            for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                                value_for_action = q_value[game_state][field_position][action]
+                                if value_for_action > max_value:
+                                    max_value = value_for_action
+                                    max_action = action
+                                
+
+                            new_value = self.calculate_q_evaluation_value(max_action,field_position,game_map,game_state)
+                            self.q_function_evaluate[game_state][field_position] = new_value
+                            delta += np.abs(old_value - new_value)
+                    
+                    print("delta: ", delta)
+                    print("round", j)
+                    j +=1
+                    if delta < 1e-3 or j>ITERATION:##TO CHANGE
+                        break
+
+                agent_combination =  str(list_of_included_agents)
+                expected_reward = self.q_function_evaluate[self.reward_vector][(0,0)]
+                result_csv.append([agent_combination,main_direction,expected_reward])
+
+        self.save_csv_result(result_csv,'%s; %s; %s')
+
+    
+    def evaluate_KL_GPI(self, game_map):
+        ### train agents
+        AGENTS = [0.6,0.8]
+        WINDOW = [0.01,0.1,0.3]
+        self.transfer_agents = {}
+        for main_direction in AGENTS:
+            half = round((1 - main_direction)/2,2)
+            new_dynamic = (main_direction,half,half)
+            game_map.resetMap()
+
+            game_map.USE_DYNAMIC = True
+            game_map.TRAINING = True
+            game_map.RANDOM_DYNAMIC = False
+            game_map.HOMOGEN_DYNAMIC = new_dynamic
+
+            self.learn_environment(game_map)
+
+            self.transfer_agents[main_direction] = copy.deepcopy(self.q_field_dict)
+
+        ### find all possible combinations of agents
+        
+        posible_combination = []
+        agent_list = list(self.transfer_agents.keys())
+        for number_of_agents in range(1,len(agent_list)+1):
+            for combination in list(comb.combinations(agent_list, number_of_agents)):
+                posible_combination.append(combination)
+        
+        #posible_combination.append([-1]) #add for optimal agent
+
+        #prepare output        
+        result_csv = []
+
+
+        for kl_window in WINDOW:
+
+            for combination in posible_combination:
+                #extract current agents
+                list_of_included_agents = list(combination)
+                self.current_transfer_agents = {}
+                for agent in self.transfer_agents.keys():
+                    if agent in list_of_included_agents:
+                        self.current_transfer_agents[agent] = copy.deepcopy(self.transfer_agents[agent])
+
+
+                min_dynamic = 0.02
+                max_dynamic = 1
+                for direction in np.arange(min_dynamic,max_dynamic, 0.02):
+                    print("COMBINATION", list_of_included_agents, " main direction", direction)
+
+                    main_direction = round(direction,2)
+                    half = round((1 - main_direction)/2,2)
+                    map_dynamic = (main_direction,half,half)
+
+                    if -1 in combination: 
+                        game_map.USE_DYNAMIC = True
+                        game_map.TRAINING = True
+                        game_map.RANDOM_DYNAMIC = False
+                        game_map.HOMOGEN_DYNAMIC = map_dynamic
+
+
+                        self.learn_environment(game_map)
+                        
+                        agent_combination =  str(list_of_included_agents)
+                        expected_reward = self.field_dict[self.reward_vector][(0,0)]
+                        result_csv.append([agent_combination,main_direction,expected_reward,kl_window]) 
+
+                        continue
+
+                    
+                    
+                    game_map.USE_DYNAMIC = True
+                    game_map.TRAINING = True
+                    game_map.RANDOM_DYNAMIC = False
+                    game_map.HOMOGEN_DYNAMIC = map_dynamic
+
+                    j = 0
+                    while True:
+                        delta = 0.0
+                        for game_state, position_values in self.q_function_evaluate.items():
+                            for field_position, _ in position_values.items():
+                                if game_map.field_dict[field_position].field_sort == FieldSort.WALL:
+                                    continue
+                                old_value = self.q_function_evaluate[game_state][field_position] 
+
+                                #find agents which have kl difference smaller than threshold
+                                candidates = []
+                                for agent in self.current_transfer_agents.keys():
+                                    agent_main_direction = agent
+                                    half = round((1 - agent_main_direction)/2,2)
+                                    agent_dynamic = (agent_main_direction,half,half)
+                                    kl_difference = self.calculate_cullbac_leibler(map_dynamic,agent_dynamic)
+                                    if kl_difference < kl_window:
+                                        candidates.append(agent)
+                                
+                                #if no candidate is found take the most simmilar agent
+                                #else take candidate with maximum expected reward 
+                                if len(candidates) == 0:
+                                    min_kl_difference = float("inf")
+                                    the_most_similar_agent = 0
+                                    for agent in list(self.current_transfer_agents.keys()):
+                                        agent_main_direction = agent
+                                        half = round((1 - agent_main_direction)/2,2)
+                                        agent_dynamic = (agent_main_direction,half,half)
+                                        kl_difference = self.calculate_cullbac_leibler(map_dynamic,agent_dynamic)
+                                        if kl_difference < min_kl_difference:
+                                            min_kl_difference = kl_difference
+                                            the_most_similar_agent = agent
+                                    
+                                    q_value = self.current_transfer_agents[the_most_similar_agent]
+                                    max_value = float("-inf")
+                                    max_action = Move.DOWN
+                                    for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                                        value_for_action = q_value[game_state][field_position][action]
+                                        if value_for_action > max_value:
+                                            max_value = value_for_action
+                                            max_action = action
+                                
+                                else: 
+                                    best_agent_value = float("-inf")
+                                    best_agent_move = Move.DOWN
+                                    for agent in candidates:
+                                        q_value = self.current_transfer_agents[agent]
+                                        max_value = float("-inf")
+                                        max_action = Move.DOWN
+                                        for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                                            value_for_action = q_value[game_state][field_position][action]
+                                            if value_for_action > max_value:
+                                                max_value = value_for_action
+                                                max_action = action
+                                        
+                                        if max_value > best_agent_value:
+                                            best_agent_value = max_value
+                                            best_agent_move = max_action
+
+                                    max_action = best_agent_move
+
+
+                                new_value = self.calculate_q_evaluation_value(max_action,field_position,game_map,game_state)
+                                self.q_function_evaluate[game_state][field_position] = new_value
+                                delta += np.abs(old_value - new_value)
+                        
+                        print("delta: ", delta)
+                        print("round", j)
+                        j +=1
+                        if delta < 1e-3 or j>ITERATION:##TO CHANGE
+                            break
+
+                    agent_combination =  str(list_of_included_agents)
+                    expected_reward = self.q_function_evaluate[self.reward_vector][(0,0)]
+                    result_csv.append([agent_combination,main_direction,expected_reward,kl_window])
+
+        self.save_csv_result(result_csv,'%s; %s; %s; %s')
+
+
+######################### EXPERIMENT UTILS ##########################
+
+    def save_csv_result(self, evaluation_results,format):
+        time_for_path = datetime.now()
+        path_time = time_for_path.strftime("%Y%m%d_%H%M%S")
+        path = EXPERIMENT_RESULT_PATH + "result_" + path_time + ".csv"
+        np.savetxt(path,evaluation_results,fmt=format)
+        print(f"Result saved under {path}")
+
+######################### AGENT UTILS ############################
+
+    def save_v_agent(self):
+        path= os.path.join(AGENT_PATH, agent_name + ".json")
+        dict_to_save = {}
+        for key, value in self.field_dict.items():
+            map_dict_to_save = {}
+            for field_point, field_value in value.items():
+                map_dict_to_save[str(field_point)] = field_value
+            dict_to_save[str(key)] = map_dict_to_save
+        with open(path, 'w') as outfile:
+            json.dump(json.dumps(dict_to_save), outfile)
+
+    def load_v_agent(self):
+        path= os.path.join(AGENT_PATH, agent_name + ".json")
+        with open(path, 'r') as inputfile:
+            string = inputfile.read()
+        map_dict = {}
+        load_dict = json.loads(json.loads(string))
+        for game_state_string, postion_value in load_dict.items():
+            game_state = from_string_to_tuple(game_state_string)
+            position_dict = {}
+            print(game_state)
+            for field_position_string, field_value in postion_value.items():
+                position_dict[from_string_to_tuple(field_position_string)] = field_value
+            map_dict[game_state] = position_dict
+        self.field_dict =  map_dict
+
+    def save_q_agent(self, game_map):
+        agent_name = input("write agent name?")
+        path= os.path.join(AGENT_PATH, agent_name + ".json")
+        dict_to_save = {}
+        for key, value in self.q_field_dict.items():
+            map_dict_to_save = {}
+            for field_point, q_dict in value.items():
+                q_dict_to_save = {}
+                for move,value in q_dict.items():
+                    q_dict_to_save[move.name] = value
+                map_dict_to_save[str(field_point)] = q_dict_to_save
+            dict_to_save[str(key)] = map_dict_to_save
+        with open(path, 'w') as outfile:
+            json.dump(json.dumps(dict_to_save), outfile)
+
+    def load_q_agent(self,agent_name,game_map):
+        path= os.path.join(AGENT_PATH, agent_name + ".json")
+        with open(path, 'r') as inputfile:
+            string = inputfile.read()
+        load_dict = json.loads(json.loads(string))
+        map_dict = {}
+        for game_state_string, postion_value in load_dict.items():
+            game_state = from_string_to_tuple(game_state_string)
+            position_dict = {}
+            
+            for field_position_string, q_dict_to_load in postion_value.items():
+                q_dict = {}
+                q_dict[Move.UP] = q_dict_to_load["UP"]
+                q_dict[Move.DOWN] = q_dict_to_load["DOWN"]
+                q_dict[Move.LEFT] = q_dict_to_load["LEFT"]
+                q_dict[Move.RIGHT] = q_dict_to_load["RIGHT"]
+                position_dict[from_string_to_tuple(field_position_string)] = q_dict
+                
+            map_dict[game_state] = position_dict
+        self.q_field_dict =  map_dict
+
+        for game_state, position_values in self.q_field_dict.items():
+            for field_position, q_dict in position_values.items():
+                max_value = float("-inf")
+                for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                    if game_map.field_dict[field_position].field_sort == FieldSort.WALL:
+                        max_value = 0
+                        continue
+                    action_value = self.q_field_dict[game_state][field_position][action]
+                    if action_value > max_value:
+                        max_value = action_value
+                self.field_dict[game_state][field_position] = max_value
+
+################### PRINT AGENT #######################
+
+    def printAgent(self,screen):
+        screen.blit(playerimg,(AGENT_X + self.position[1]*32,AGENT_Y + self.position[0]*32))
+
+
+    def print_optimal_score(self, screen):
+        color = (100,100,100)
+        font = pygame.font.Font("freesansbold.ttf",32)
+        score = font.render("Optima Q: " + str(round(self.q_function_evaluate[self.reward_vector][(0,0)],3)),True,color)
+        screen.blit(score,(810,170))
+
+
+    def print_policy(self,screen, gameMap):
+        if self.is_q_value:
+            q_values = self.q_field_dict[gameMap.get_reward_vector()]
+            for position, field in gameMap.field_dict.items():
+                position_q_dictionary = q_values[position]
+                max_value = float("-inf")
+                max_move = Move.UP
+                for move, q_value in position_q_dictionary.items():
+                    if q_value > max_value:
+                        max_move = move
+                        max_value = q_value
+
+                field.print_field_with_policy(screen,max_move)
+        else:
+            values = self.field_dict[gameMap.get_reward_vector()]
+            for field_position, value in values.items():
+                max_value = float("-inf")
+                max_move = Move.DOWN
+                for move in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                    if gameMap.is_move_allowed(field_position,move):
+                        new_position = (field_position[0] + move.value[0],field_position[1] + move.value[1])
+                        value = values[new_position]
+                        if value > max_value:
+                            max_move = move
+                            max_value = value
+
+
+                gameMap.field_dict[field_position].print_field_with_policy(screen,max_move)
+
+    
+
+    def print_policy_table(self,screen, game_map):
+        table_line_dict = {
+            "horizontal" : [(40,320), (248,320)],
+            "vertical" : [(80,290), (80,720)],
+        }
+
+        for line, start_end in table_line_dict.items():
+            pygame.draw.line(screen,color=(100,100,100),start_pos=start_end[0], end_pos=start_end[1],width=2)
+
+        for i in range(1,5):
+            position_x = (80 + i*42)
+            if i % 4 == 0:
+                pygame.draw.line(screen,color=(100,100,100),start_pos=(position_x,290), end_pos=(position_x,720),width=2)
+            else:
+                pygame.draw.line(screen,color=(100,100,100),start_pos=(position_x,300), end_pos=(position_x,720),width=1)
+
+        for i in range(1,26):
+            position_y = (320 + i*16)
+            if i % 5 == 0:
+                pygame.draw.line(screen,color=(100,100,100),start_pos=(40,position_y), end_pos=(248,position_y),width=2)
+            else:
+                pygame.draw.line(screen,color=(100,100,100),start_pos=(40,position_y), end_pos=(248,position_y),width=1)
+
+
+        color = (100,100,100)
+        font = pygame.font.Font("freesansbold.ttf",11)
+        position_x = 86
+        position_y = 324
+        start_x = position_x
+        field_position_x = position_x - 37
+        field_position_y = position_y
+        for x in range(0,5):
+            for y in range(0,5):
+                field_position = (x,y)
+                value = font.render(str(field_position),True,color)
+                screen.blit(value,(field_position_x,field_position_y))
+
+                q_dict = self.q_field_dict[game_map.get_reward_vector()][field_position]
+                for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+                    value = q_dict[action]
+                    if np.abs(value) > 999:
+                        value = round(value)
+                    elif np.abs(value) > 99:
+                        value = round(value,1)
+                    elif np.abs(value) > 9:
+                        value = round(value,2)
+                    else:
+                        value = round(value,3)
+                    value = font.render(str(value),True,color)
+                    screen.blit(value,(position_x,position_y))
+                    position_x = position_x + 42
+                
+                position_x = start_x
+                position_y = position_y + 16
+                field_position_y = field_position_y + 16
+
+
+        action_x = 85
+        action_y = 305
+
+        for action in [Move.UP, Move.LEFT, Move.RIGHT,Move.DOWN]:
+            value = action.name
+            if value == "UP":
+                value = font.render("  " + value,True,color)
+            else:
+                value = font.render(value,True,color)
+            screen.blit(value,(action_x,action_y))
+            action_x = action_x + 42
+
+
+        font = pygame.font.Font("freesansbold.ttf",16)
+        value = font.render(str(game_map.get_reward_vector()),True,color)
+        screen.blit(value,(370,220))
+
+
+        if self.field_dict:
+
+            table_line_dict = {
+                "horizontal" : [(340,320), (422,320)],
+                "vertical" : [(380,290), (380,720)],
+            }
+
+            for line, start_end in table_line_dict.items():
+                pygame.draw.line(screen,color=(100,100,100),start_pos=start_end[0], end_pos=start_end[1],width=2)
+
+            
+            position_x = (380 + 42)
+            pygame.draw.line(screen,color=(100,100,100),start_pos=(position_x,290), end_pos=(position_x,720),width=2)
+            
+
+            for i in range(1,26):
+                position_y = (320 + i*16)
+                if i % 5 == 0:
+                    pygame.draw.line(screen,color=(100,100,100),start_pos=(340,position_y), end_pos=(422,position_y),width=2)
+                else:
+                    pygame.draw.line(screen,color=(100,100,100),start_pos=(340,position_y), end_pos=(422,position_y),width=1)
+            
+            color = (100,100,100)
+            font = pygame.font.Font("freesansbold.ttf",11)
+            position_x = 386
+            position_y = 324
+            field_position_x = position_x - 37
+            field_position_y = position_y
+            for x in range(0,5):
+                for y in range(0,5):
+                    field_position = (x,y)
+                    value = font.render(str(field_position),True,color)
+                    screen.blit(value,(field_position_x,field_position_y))
+
+                    value = self.field_dict[game_map.get_reward_vector()][field_position]
+            
+                    if np.abs(value) > 999:
+                        value = round(value)
+                    elif np.abs(value) > 99:
+                        value = round(value,1)
+                    elif np.abs(value) > 9:
+                        value = round(value,2)
+                    else:
+                        value = round(value,3)
+                    value = font.render(str(value),True,color)
+                    screen.blit(value,(position_x,position_y))
+                    
+                    position_y = position_y + 16
+                    field_position_y = field_position_y + 16
+
+            value_x = 386
+            value_y = 305
+            value = font.render("value",True,color)
+            screen.blit(value,(value_x,value_y))
+
+    def print_state(self,screen,game_map):
+        color = (100,100,100)
+        screen.blit(playerimg,(920,300))
+        font = pygame.font.Font("freesansbold.ttf",32)
+        value = font.render(str(self.position),True,color)
+        screen.blit(value,(970,300))
+
+        field_sort_images = {
+            FieldSort.GRASS : grassimg,
+            FieldSort.ICE: iceroadimg,
+            FieldSort.SUMPF: sumpfimg,
+            FieldSort.BAHN: bahnimg,
+            FieldSort.END: endcastleimg 
+        }
+
+        icon_x = 980
+        icon_y = 450
+        screen.blit(field_sort_images[game_map.field_dict[self.position].field_sort],(icon_x, icon_y))
+
+
+        screen.blit(lefticon,(icon_x-33, icon_y))
+        screen.blit(upicon,(icon_x, icon_y-33))
+        screen.blit(righticon,(icon_x+33, icon_y))
+        screen.blit(downicon,(icon_x, icon_y+33))
+
+
+        actions = {
+            Move.UP : (icon_x-10,icon_y-50),
+            Move.LEFT : (icon_x-80,icon_y+10),
+            Move.RIGHT : (icon_x+70,icon_y+10),
+            Move.DOWN : (icon_x-10,icon_y+70),
+        }
+
+        font = pygame.font.Font("freesansbold.ttf",16)
+        for action,position in actions.items():
+            max_value = self.q_field_dict[game_map.get_reward_vector()][self.position][action]
+        
+            if np.abs(max_value) > 999:
+                max_value = round(max_value)
+            elif np.abs(max_value) > 99:
+                max_value = round(max_value,1)
+            elif np.abs(max_value) > 9:
+                max_value = round(max_value,2)
+            else:
+                max_value = round(max_value,3)
+            value = font.render(str(max_value),True,color)
+            screen.blit(value,position)
+    
+
+        max_value = float("-inf")
+        max_move = Move.DOWN
+        for move,value in self.q_field_dict[game_map.get_reward_vector()][self.position].items():
+            if value > max_value:
+                max_move = move
+                max_value = value
+
+        field_policy = {
+                Move.UP : upicon,
+                Move.DOWN: downicon,
+                Move.LEFT: lefticon,
+                Move.RIGHT: righticon
+            }
+        if np.abs(max_value) > 999:
+            max_value = round(max_value)
+        elif np.abs(max_value) > 99:
+            max_value = round(max_value,1)
+        elif np.abs(max_value) > 9:
+            max_value = round(max_value,2)
+        else:
+            max_value = round(max_value,3)
+        font = pygame.font.Font("freesansbold.ttf",32)
+        value = font.render(str(max_value),True,color)
+        screen.blit(value,((920 + 50,icon_y+150)))
+        screen.blit(field_policy[max_move], (920,icon_y+150))
+
+    def print_optimal_score(self, screen):
+        color = (100,100,100)
+        font = pygame.font.Font("freesansbold.ttf",32)
+        score = font.render("Optima V: " + str(round(self.value_function_evaluate[self.reward_vector][(0,0)],3)),True,color)
+        screen.blit(score,(810,170))
+        score = font.render("Optima Q: " + str(round(self.q_function_evaluate[self.reward_vector][(0,0)],3)),True,color)
+        screen.blit(score,(810,210))
+
+def from_string_to_tuple(tuple_string):
+    return tuple([int(re.findall(r'\d+', element)[0]) for element in tuple_string.split(",")])
+
