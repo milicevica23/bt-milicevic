@@ -39,7 +39,7 @@ class TransferAgent():
 
     def __init__(self,map_size,reward_vector):
         self.is_q_value = True
-        self.gamma = 0.9999
+        self.gamma = 0.99999999
         self.move_number = 0
         self.position = (0,0)
         self.game_field_size = map_size
@@ -388,7 +388,7 @@ class TransferAgent():
 
     def evaluate_GPI(self, game_map):
         ### train agents
-        AGENTS = [0.6,0.8]
+        AGENTS = [0.4,0.8]
         self.transfer_agents = {}
         for main_direction in AGENTS:
             half = round((1 - main_direction)/2,2)
@@ -498,7 +498,7 @@ class TransferAgent():
 
     def evaluate_KL(self, game_map):
         ### train agents
-        AGENTS = [0.6,0.8]
+        AGENTS = [0.4,0.6,0.8,0.9]
         self.transfer_agents = {}
         for main_direction in AGENTS:
             half = round((1 - main_direction)/2,2)
@@ -616,8 +616,8 @@ class TransferAgent():
     
     def evaluate_KL_GPI(self, game_map):
         ### train agents
-        AGENTS = [0.6,0.8]
-        WINDOW = [0.01,0.1,0.3]
+        AGENTS = [0.4,0.6,0.8,0.9]
+        WINDOW = [0.01,0.5]
         self.transfer_agents = {}
         for main_direction in AGENTS:
             half = round((1 - main_direction)/2,2)

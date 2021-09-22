@@ -2,8 +2,9 @@ from enum import Enum
 import numpy as np
 
 class FieldReward(Enum):
+
     DIAMANT = 2
-    FIRE = -4
+    FIRE = -2
     NONE = -0.125
     WIN = 4
 

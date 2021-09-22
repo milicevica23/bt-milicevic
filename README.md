@@ -39,7 +39,7 @@ pygame
 
 ```
 ## Introduction
-This project implements a grid world environment with posabillity to easily exchange dynamic of the environment. There are two modes:
+This project implements a grid world environment with possibility to easily exchange dynamic of the environment. There are two modes:
 
 - Interactive mode:
 
@@ -100,10 +100,10 @@ Default field sort is BAHN (main direction 0.94). You can change this behavior r
 $ python main.py -s <FIELD_SORT>
 ```
     <FIELD_SORT> can be:
-    - BAHN (main dorection 0.96)
-    - GRASS (main dorection 0.7)
-    - SUMPF (main dorection 0.6)
-    - ICE (main dorection 0.5)
+    - BAHN (main direction  0.96)
+    - GRASS (main direction  0.7)
+    - SUMPF (main direction  0.6)
+    - ICE (main direction  0.5)
     - RANDOM # mix of above 4
 
 If you want further to change environment dynamic you can do it in the file ../environments/gameEnvironment/field/fieldSort.py

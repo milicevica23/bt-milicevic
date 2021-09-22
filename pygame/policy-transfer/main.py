@@ -15,9 +15,10 @@ def startGame(map_field_sort,map_size,agent_name,experiment):
     game = Game(map_field_sort,map_size)  
 
     if experiment:
-        #game.agent.evaluate_GPI(game.gameMap)
-        game.agent.evaluate_KL(game.gameMap)
         game.agent.evaluate_KL_GPI(game.gameMap)
+        game.agent.evaluate_GPI(game.gameMap)
+        game.agent.evaluate_KL(game.gameMap)
+        
         print("Experiment done")
         exit(1)
     else:
